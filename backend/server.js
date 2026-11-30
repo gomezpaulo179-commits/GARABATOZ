@@ -7,6 +7,8 @@ import EstadoController from './src/controllers/EstadoController.js';
 import estadoRoutes from './src/routes/estadoRoutes.js';
 import AuthController from './src/controllers/AuthController.js';
 import authRoutes from './src/routes/authRoutes.js';
+import ClienteController from './src/controllers/ClienteController.js';
+import clienteRoutes from './src/routes/clienteRoutes.js';
 
 const app = express();
 
@@ -18,10 +20,12 @@ app.use(express.json());                          // para poder leer el body en 
 const dbService = new DbService(config.mongo.uri, config.mongo.nombreDb);
 const estadoController = new EstadoController(dbService);
 const authController = new AuthController(dbService);
+const clienteController = new ClienteController(dbService);
 
 //---------------- rutas ----------------
 app.use('/api/estado', estadoRoutes(estadoController));
 app.use('/api/auth', authRoutes(authController));
+app.use('/api/cliente', clienteRoutes(clienteController));
 
 //---------------- arranque: primero mongo, luego el servidor ----------------
 try {

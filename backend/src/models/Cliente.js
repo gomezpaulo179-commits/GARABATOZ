@@ -23,4 +23,12 @@ export default class Cliente {
             favoritos: []
         };
     }
+
+    //devuelve el cliente listo para mandarlo al frontend: SIN la password y con el _id de mongo como texto en "id".
+    //NUNCA se manda un cliente de la base de datos tal cual: siempre pasa por aqui
+    static aPublico(clienteBd) {
+        const { _id, cuenta, ...resto } = clienteBd;
+        const { password, ...cuentaSinPassword } = cuenta;
+        return { id: _id.toString(), ...resto, cuenta: cuentaSinPassword };
+    }
 }
