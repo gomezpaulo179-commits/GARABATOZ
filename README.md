@@ -2,9 +2,16 @@
 
 Portal de la marca de ropa GARABATOZ. Angular (frontend) + Node/Express (backend) + MongoDB Atlas.
 
+## Documentación
+
+- [PLAN.md](docs/PLAN.md): todos los pasos del proyecto y cuáles están hechos
+- [SEGUIMIENTO.md](docs/SEGUIMIENTO.md): explicación detallada de cada paso hecho
+- [DECISIONES.md](docs/DECISIONES.md): qué se decidió y por qué
+
 ## Estructura (MVC en los dos lados)
 
 ```
+docs/      PLAN, SEGUIMIENTO y DECISIONES
 frontend/  Angular
   src/modulos/_shared_/       modelos y servicios (HttpClient) comunes
   src/modulos/zonaTienda/     inicio, catalogo, carrito...

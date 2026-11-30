@@ -50,6 +50,15 @@ Cada decisión indica quién la tomó:
 ### 1.6 Llevar un `SEGUIMIENTO.md` y este `DECISIONES.md` [Paulo]
 - **Por qué:** para entender cada cosa y poder explicarla en la defensa.
 
+### 1.6.0 Documentación en `docs/`: PLAN, SEGUIMIENTO y DECISIONES [Propuesta]
+- **Qué:** los documentos van en la carpeta `docs/` y en la raíz solo queda el `README.md`, que enlaza a ellos.
+  - `PLAN.md` → todos los pasos y su estado (casillas que GitHub muestra marcadas).
+  - `SEGUIMIENTO.md` → diario con la explicación de lo hecho.
+  - `DECISIONES.md` → por qué se decidió cada cosa.
+- **Por qué:** cada información está en **un solo sitio**. Antes el plan estaba repetido en dos apartados de
+  `SEGUIMIENTO.md`; si se repite, tarde o temprano una copia se queda sin actualizar y se contradicen.
+- **Descartado:** tablero en GitHub Projects → queda muy bien, pero hay que mantenerlo aparte en la web.
+
 ### 1.6.1 Sin emojis en el código ni en la documentación [Paulo]
 - **Qué:** ningún emoji en el código (`console.log`, mensajes, HTML, comentarios) ni en la documentación (`.md`).
 - **Por qué:** decisión de Paulo; el código queda más limpio y profesional (y algunas terminales no los muestran bien).
@@ -157,6 +166,25 @@ Cada decisión indica quién la tomó:
   si no tienes las herramientas de compilación. `bcryptjs` se instala siempre sin problemas (es algo más lento, no se nota).
 - **Coste 10:** valor habitual; seguro y rápido para el usuario (décimas de segundo).
 - **Descartado:** cifrados "reversibles" o hashes rápidos como MD5/SHA → se pueden revertir o probar millones por segundo.
+
+### 3.8.3 Login con JWT [Propuesta] + [Técnica]
+- **JWT y no sesiones en el servidor:** el servidor no guarda nada; el cliente enseña el token en cada petición.
+  Es lo que usa el profe en la corrección (`verificarAccessToken` con `Bearer`).
+- **Duración de 1 día** [Paulo]: equilibrio entre comodidad y seguridad.
+- **Dentro del token solo el `idCliente`:** el contenido de un JWT se puede leer, solo la firma lo protege.
+- **Mismo mensaje (401) si el email no existe o la contraseña falla:** no revelar qué emails están registrados.
+- **`JWT_SECRET` en el `.env`:** quien la tenga puede fabricar tokens válidos de cualquier cliente.
+- **`Cliente.aPublico()` en el modelo:** un único sitio que decide qué datos del cliente salen hacia el frontend (nunca la password).
+- **Paquete `jsonwebtoken`:** el más usado en Node para crear y verificar JWT.
+
+### 3.8.4 Middleware `verificarAccessToken` estático en `AuthController` [Propuesta]
+- **Estático y devolviendo `(req, res, next)`:** es exactamente lo que pide el profe en la corrección del examen.
+  Se escribe una vez y se pone delante de cualquier ruta privada.
+- **`idCliente` en `req.idCliente`, sacado del token:** nunca en la URL (el profe lo marcó como error en el examen).
+- **Token en la cabecera `Authorization: Bearer <token>`:** es el estándar para APIs con JWT.
+- **Mensajes distintos para "sesión caducada"** y "token no válido": el frontend podrá pedir que vuelva a iniciar sesión.
+- **Ruta de prueba `GET /api/cliente/perfil` en un `ClienteController` nuevo:** las rutas del cliente (perfil, direcciones,
+  pedidos) van en su propio controlador, no en `AuthController`, que solo se ocupa de registrar, iniciar sesión y comprobar tokens.
 
 ### 3.9 Todas las rutas empiezan por `/api` [Técnica]
 - **Por qué:** distingue claramente las peticiones de datos de las páginas, y es lo que usa el proxy de Angular.
@@ -273,7 +301,7 @@ Cada decisión indica quién la tomó:
 ### 7.3 CORS solo para `http://localhost:4200` [Técnica]
 - **Por qué:** Node solo acepta peticiones desde el navegador de nuestro Angular, no desde cualquier web.
 
-### 7.4 Contraseñas cifradas con bcrypt (hecho, paso 3) y sesión con JWT (pendiente) [Propuesta]
+### 7.4 Contraseñas cifradas con bcrypt (hecho, paso 3) y sesión con JWT (hecho, paso 4) [Propuesta]
 - **bcrypt:** si alguien entra en la base de datos, no puede leer las contraseñas.
 - **JWT:** el servidor no tiene que guardar sesiones; el cliente enseña su "pulsera" en cada petición.
 - **`idCliente` sacado del token, no de la URL:** lo pide el profe; si fuera en la URL, cualquiera

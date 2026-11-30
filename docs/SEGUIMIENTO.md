@@ -1,7 +1,10 @@
 # SEGUIMIENTO DEL PROYECTO GARABATOZ
 
-Diario del proyecto: qué se ha hecho, por qué y cómo funciona cada cosa.
-Se actualiza al terminar cada fase.
+Diario del proyecto: qué se ha hecho y cómo funciona cada cosa, explicado paso a paso.
+Se actualiza al terminar cada paso.
+
+- Qué pasos hay y cuáles faltan: [PLAN.md](PLAN.md)
+- Por qué se tomó cada decisión: [DECISIONES.md](DECISIONES.md)
 
 ---
 
@@ -10,7 +13,7 @@ Se actualiza al terminar cada fase.
 1. [Qué es GARABATOZ](#1-qué-es-garabatoz)
 2. [Decisiones tomadas](#2-decisiones-tomadas)
 3. [Reglas del profesor (NO saltarse)](#3-reglas-del-profesor-no-saltarse)
-4. [Plan por fases](#4-plan-por-fases)
+4. [Plan del proyecto](#4-plan-del-proyecto)
 5. [FASE 1 – Esqueleto del proyecto (hecha)](#5-fase-1--esqueleto-del-proyecto-hecha)
 6. [Cómo arrancar el proyecto](#6-cómo-arrancar-el-proyecto)
 7. [Glosario rápido](#7-glosario-rápido)
@@ -87,18 +90,10 @@ Sacadas de la corrección de mi examen de la 1ª evaluación:
 
 ---
 
-## 4. Plan por fases
+## 4. Plan del proyecto
 
-| Fase | Qué | Estado |
-|---|---|---|
-| 1 | Esqueleto: Angular + Bootstrap, servidor Express, conexión con Atlas | Hecha |
-| 2 | Registro e inicio de sesión con JWT + middleware `verificarAccessToken` | En curso (paso a paso, ver apartado 8) |
-| 3 | Tienda: productos y secciones | Pendiente |
-| 4 | Carrito | Pendiente |
-| 5 | Mi cuenta: direcciones de envío con GeoAPI (vía Node) | Pendiente |
-| 6 | Pedido y pago con Stripe (modo prueba) | Pendiente |
-| 7 | Login con Google, Cloudinary y Nodemailer | Pendiente |
-| 8 | Diseño negro con grafitis (CSS propio) | Pendiente |
+Todos los pasos del proyecto y su estado (hecho / pendiente) están en **[PLAN.md](PLAN.md)**.
+Este archivo solo explica lo que ya se ha hecho.
 
 ---
 
@@ -112,7 +107,7 @@ y comprobarlo con una página que diga "todo funciona".
 ```
 proyecto-GARABATOZ/
 ├── README.md                      instrucciones cortas para arrancar
-├── SEGUIMIENTO.md                 este archivo
+├── SEGUIMIENTO.md                 este archivo (desde el 30/11/2026 está en docs/)
 │
 ├── backend/                       ── NODE + EXPRESS ──
 │   ├── server.js                  punto de entrada: arranca todo
@@ -492,17 +487,7 @@ en `inicio.css` (el blanco de `.letra` y el negro de `.letra::before`). El negro
 
 ### 8.3 FASE 2 · Paso 1 – Modelo del cliente (25/11/2026)
 
-La fase 2 (registro e inicio de sesión) se hace en pasos pequeños:
-
-1. Modelo del cliente (hecho)
-2. Endpoint de registro (guardar en Mongo) y probarlo con Thunder Client (hecho)
-3. Cifrar la contraseña con bcrypt (hecho)
-4. Endpoint de login que devuelve el token JWT
-5. Middleware `verificarAccessToken` y una ruta protegida
-6. Angular: modelo y `ClienteService`
-7. Vista del login/registro (solo HTML)
-8. Controlador que une vista y servicio
-9. Guardar el token y proteger páginas
+La fase 2 (registro e inicio de sesión) se hace en pasos pequeños. La lista completa está en [PLAN.md](PLAN.md).
 
 **Qué:** archivo nuevo `backend/src/models/Cliente.js`. Todavía no se usa en ningún sitio: es la "plantilla" que usará el registro en el paso 2.
 
@@ -701,4 +686,177 @@ $2b$10$NhC4KuNP9A.LL1LcLeocW.04LOkU7nxjcU5H2tcdM2nrgqG0igQ.q
 
 **Cómo comprobarlo tú:** borra el cliente de prueba anterior en Atlas, vuelve a registrarlo con Thunder Client
 y mira el campo `cuenta.password` en Atlas: debe empezar por `$2b$10$`.
+
+### 8.7 FASE 2 · Paso 4 – Login con token JWT (30/11/2026)
+
+**Qué:** `POST /api/auth/login` comprueba email y contraseña y, si son correctos, devuelve un **token JWT**
+y los datos del cliente (sin la contraseña).
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/package.json` | Nueva dependencia `jsonwebtoken` |
+| `backend/.env` y `.env.example` | Nueva variable `JWT_SECRET` |
+| `backend/src/config/config.js` | Lee `JWT_SECRET` y la duración (`1d`); avisa si falta |
+| `backend/src/models/Cliente.js` | Nuevo método `Cliente.aPublico()`: quita la password antes de mandar el cliente |
+| `backend/src/controllers/AuthController.js` | Nuevo método `login()` |
+| `backend/src/routes/authRoutes.js` | `router.post('/login', ...)` |
+
+**Después de este cambio:** `npm install` en `backend` y añadir `JWT_SECRET` al `.env`.
+
+**Qué es un JWT (JSON Web Token):**
+
+> **Analogía:** es la pulsera de un festival. Al entrar (login) enseñas la entrada (email + contraseña) y te ponen la pulsera.
+> Luego, en cada zona (cada petición protegida) solo miran la pulsera, no te vuelven a pedir la entrada.
+> La pulsera lleva un sello que solo tiene la organización: si alguien se fabrica una, el sello no cuadra.
+
+Un token tiene 3 partes separadas por puntos: `xxxxx.yyyyy.zzzzz`
+
+| Parte | Qué lleva |
+|---|---|
+| Cabecera | El algoritmo de firma |
+| Payload (contenido) | `{ idCliente, iat, exp }`: quién es, cuándo se creó, cuándo caduca |
+| Firma | Se calcula con el payload + `JWT_SECRET`. Si alguien cambia el payload, la firma deja de cuadrar |
+
+**Importante:** el payload **no está cifrado**, solo codificado (cualquiera puede leerlo en https://jwt.io).
+Por eso dentro solo va el `idCliente`, nunca la contraseña ni datos privados. Lo que lo hace seguro es la **firma**:
+no se puede modificar sin la `JWT_SECRET`.
+
+**Recorrido del login:**
+```
+POST /api/auth/login  { email, password }
+   1. VALIDAR      ¿faltan email o password?                          → 400
+   2. BUSCAR       findOne('clientes', { 'cuenta.email': email en minúsculas })
+   3. COMPROBAR    bcrypt.compare(password escrita, hash guardado)
+                   ¿no existe el email o la password no coincide?     → 401 "Email o contraseña incorrectos"
+   4. FIRMAR       jwt.sign({ idCliente }, JWT_SECRET, { expiresIn: '1d' })
+   5. RESPONDER    200 { ok, accessToken, cliente (sin password) }
+```
+
+**Lo importante:**
+
+- **Mismo mensaje si el email no existe o si la contraseña está mal.** Si dijéramos "ese email no existe",
+  cualquiera podría averiguar qué emails están registrados probando.
+- **401 Unauthorized** = no te has identificado correctamente.
+- `bcrypt.compare()` → no "descifra" nada: calcula la huella de lo que escribe el usuario y la compara
+  con la guardada (la trituradora con truco del paso 3).
+- **`Cliente.aPublico()`** → saca la password del objeto con desestructuración:
+  ```js
+  const { password, ...cuentaSinPassword } = cuenta;
+  ```
+  `...cuentaSinPassword` = "todo lo demás". Además convierte el `_id` de Mongo en un texto `id`.
+  Está en el **modelo** porque decide qué forma tiene un cliente "para enseñar": así ningún controlador
+  se puede olvidar de quitar la password.
+- **Caduca en 1 día** (`expiresIn: '1d'`): si roban un token, solo sirve un día. Luego hay que volver a hacer login.
+- **`config.js` comprueba que existe `JWT_SECRET`** y, si falta, el servidor no arranca y dice qué falta.
+
+**Pruebas hechas** (base de datos falsa en memoria):
+
+| Prueba | Resultado |
+|---|---|
+| Login con email `PAULO@gmail.com ` (mayúsculas y espacio) y password correcta | 200 + token + cliente sin password |
+| Contenido del token | `{ idCliente, iat, exp }`, `exp` = 24 h después de `iat` |
+| Password incorrecta | 401 Email o contraseña incorrectos |
+| Email que no existe | 401 Email o contraseña incorrectos (mismo mensaje) |
+| Sin password | 400 El email y la contraseña son obligatorios |
+
+**Cómo probarlo con Thunder Client:**
+1. POST `http://localhost:3000/api/auth/login`
+2. Body → JSON: `{ "email": "prueba@garabatoz.com", "password": "contrasena123" }`
+3. Debe responder 200 con `accessToken`. Copia el token y pégalo en https://jwt.io para ver lo que lleva dentro.
+4. Prueba con una contraseña mala → 401.
+
+### 8.8 Ordenar la documentación en `docs/` y crear `PLAN.md` (30/11/2026)
+
+**Qué:** la documentación se reorganiza para que cada cosa esté en un solo sitio.
+
+```
+GARABATOZ/
+├── README.md            qué es, cómo arrancarlo y enlaces a docs/
+└── docs/
+    ├── PLAN.md          NUEVO: todos los pasos del proyecto y su estado
+    ├── SEGUIMIENTO.md   este archivo: explicación de lo hecho
+    └── DECISIONES.md    por qué se decidió cada cosa
+```
+
+- **`PLAN.md`** tiene todos los pasos agrupados por fases, con una casilla cada uno:
+  `- [x]` hecho y `- [ ]` pendiente. GitHub las muestra como casillas marcadas.
+  Los pasos hechos enlazan a su explicación en este archivo. Arriba hay un resumen del progreso.
+- **De este archivo se quitan** la tabla de fases (apartado 4) y la lista de pasos de la fase 2 (apartado 8.3):
+  ahora solo están en `PLAN.md`. Si la misma información está en dos sitios, tarde o temprano una se queda sin actualizar.
+- **`README.md`** enlaza a los tres documentos.
+
+**Cómo se mantiene:** en cada paso nuevo se marca su casilla en `PLAN.md` y se añade su explicación aquí.
+
+### 8.9 FASE 2 · Paso 5 – Middleware verificarAccessToken y ruta protegida (30/11/2026)
+
+**Qué:** las rutas privadas ya se pueden proteger. Antes de llegar al controlador, un **middleware**
+comprueba el token JWT y, si es válido, deja el `idCliente` en `req.idCliente`.
+Para probarlo hay una ruta protegida: `GET /api/cliente/perfil`.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/controllers/AuthController.js` | Nuevo método **estático** `verificarAccessToken()` |
+| `backend/src/controllers/ClienteController.js` | NUEVO. Método `obtenerPerfil()` |
+| `backend/src/routes/clienteRoutes.js` | NUEVO. `router.get('/perfil', AuthController.verificarAccessToken(), clienteController.obtenerPerfil())` |
+| `backend/server.js` | 4 líneas: importar, crear `clienteController`, montar `/api/cliente` |
+
+**Qué es un middleware:** una función que se ejecuta **entre** la llegada de la petición y el controlador.
+Recibe `(req, res, next)`: si todo está bien llama a `next()` y la petición sigue; si no, responde él y la corta.
+
+> **Analogía:** es el portero de la zona VIP del festival. Mira tu pulsera: si es buena te deja pasar (`next()`)
+> y le dice al camarero quién eres (`req.idCliente`); si no la llevas o es falsa, no pasas (`401`).
+
+**Recorrido de una petición protegida:**
+```
+GET /api/cliente/perfil
+Cabecera:  Authorization: Bearer eyJhbGciOi...
+   │
+clienteRoutes.js → primero AuthController.verificarAccessToken()
+   │   1. ¿la cabecera empieza por "Bearer "?            no → 401
+   │   2. quita "Bearer " y se queda con el token
+   │   3. jwt.verify(token, JWT_SECRET)                  tocado / firma falsa / caducado → 401
+   │   4. req.idCliente = payload.idCliente
+   │   5. next()
+   ▼
+ClienteController.obtenerPerfil()
+   │   busca el cliente por _id = req.idCliente           no existe → 404
+   ▼
+200 { ok, cliente }   (sin la password, con Cliente.aPublico)
+```
+
+**Lo importante:**
+
+- **Es estático, como pide el profe** en la corrección del examen: `static verificarAccessToken()`.
+  No necesita nada de la instancia (ni `dbService`), así que se usa directamente desde la clase en cualquier
+  archivo de rutas: `AuthController.verificarAccessToken()`. Se escribe una vez y vale para todas las rutas privadas
+  (perfil, direcciones, pedidos...).
+- **Devuelve una función** `(req, res, next)`, igual que los métodos de los controladores. Por eso en la ruta va con paréntesis.
+- **`Bearer`** es la palabra estándar para mandar tokens en la cabecera `Authorization`: "el portador de este token".
+- **`jwt.verify()`** hace dos comprobaciones: que la firma cuadra con nuestro `JWT_SECRET` (nadie lo ha tocado ni fabricado)
+  y que no ha caducado. Si algo falla, **lanza un error** y saltamos al `catch`.
+- **El `idCliente` sale del token, nunca de la URL.** El profe lo marcó en el examen: si fuera en la URL
+  (`/clientes/123/perfil`) cualquiera podría cambiar el número y ver los datos de otro. El token no se puede modificar sin la clave.
+- **Mensajes distintos según el error**: sin token, token no válido o sesión caducada (este último para que el
+  frontend pueda decir "vuelve a iniciar sesión").
+- `DbService.toObjectId(req.idCliente)` → en Mongo el `_id` no es un texto, es un `ObjectId`; hay que convertirlo para buscar.
+
+**Pruebas hechas** (base de datos falsa en memoria):
+
+| Prueba | Resultado |
+|---|---|
+| Con el token del login | 200 + datos del cliente sin password |
+| Sin cabecera `Authorization` | 401 no se ha enviado el accessToken del login |
+| Token con los últimos caracteres cambiados | 401 token no valido |
+| Token caducado | 401 La sesion ha caducado, vuelve a iniciar sesion |
+| Token firmado con otra clave (falsificado) | 401 token no valido |
+
+**Cómo probarlo con Thunder Client:**
+1. Haz login (`POST /api/auth/login`) y copia el `accessToken` de la respuesta.
+2. Nueva petición: **GET** `http://localhost:3000/api/cliente/perfil`.
+3. Pestaña **Auth → Bearer** y pega el token (Thunder Client añade él solo la cabecera `Authorization: Bearer ...`).
+4. **Send** → 200 con tus datos. Prueba a quitar el token o cambiarle una letra → 401.
 
