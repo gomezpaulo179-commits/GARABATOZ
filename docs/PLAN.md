@@ -5,13 +5,15 @@ Todos los pasos del proyecto y su estado. Es el **único sitio** donde se lleva 
 - La explicación detallada de cada paso hecho está en [SEGUIMIENTO.md](SEGUIMIENTO.md).
 - El porqué de cada decisión está en [DECISIONES.md](DECISIONES.md).
 - Los pasos pendientes son una estimación: alguno se puede partir en dos o juntar con otro.
+- **Cómo se compra:** el cliente puede ver los productos sin cuenta. Solo al añadir algo al carrito se le pide
+  iniciar sesión o crear una cuenta.
 
-**Progreso: 7 de 56 pasos hechos** (50 obligatorios + 6 opcionales).
+**Progreso: 10 de 56 pasos hechos** (50 obligatorios + 6 opcionales).
 
 | Fase | Hechos |
 |---|---|
 | Fase 1 – Esqueleto del proyecto | 1 / 1 |
-| Fase 2 – Registro e inicio de sesión | 5 / 9 |
+| Fase 2 – Registro e inicio de sesión | 8 / 9 |
 | Fase 3 – Tienda | 0 / 7 |
 | Fase 4 – Carrito | 0 / 5 |
 | Fase 5 – Mi cuenta y direcciones de envío | 0 / 7 |
@@ -31,9 +33,9 @@ Todos los pasos del proyecto y su estado. Es el **único sitio** donde se lleva 
 - [x] **2.3** Cifrar la contraseña con bcrypt · [explicación](SEGUIMIENTO.md#86-fase-2--paso-3--cifrar-la-contraseña-con-bcrypt-25112026)
 - [x] **2.4** Endpoint `POST /api/auth/login` que devuelve el token JWT · [explicación](SEGUIMIENTO.md#87-fase-2--paso-4--login-con-token-jwt-30112026)
 - [x] **2.5** Middleware `verificarAccessToken` y una ruta protegida de prueba · [explicación](SEGUIMIENTO.md#89-fase-2--paso-5--middleware-verificaraccesstoken-y-ruta-protegida-30112026)
-- [ ] **2.6** Angular: modelo del cliente y `ClienteService` (peticiones a `/api/auth`)
-- [ ] **2.7** Vista del login/registro (solo HTML), pasada a Angular desde PcComponentes
-- [ ] **2.8** Controlador que une la vista del login/registro con el servicio
+- [x] **2.6** Angular: modelo del cliente y servicio de peticiones a `/api/auth` (ahora en `ApiService`, ver [cambio](SEGUIMIENTO.md#813-un-único-servicio-para-todas-las-peticiones-apiservice-03122026)) · [explicación](SEGUIMIENTO.md#810-fase-2--paso-6--modelos-del-cliente-y-clienteservice-en-angular-03122026)
+- [x] **2.7** Vista del login/registro (solo HTML), pasada a Angular desde PcComponentes · [explicación](SEGUIMIENTO.md#811-fase-2--paso-7--vista-del-login-y-registro-03122026)
+- [x] **2.8** Controlador que une la vista del login/registro con el servicio (al entrar, vuelve a la página de la que venía) · [explicación](SEGUIMIENTO.md#815-fase-2--paso-8--el-formulario-de-login-y-registro-funciona-03122026)
 - [ ] **2.9** Guardar el token en el navegador y proteger las páginas privadas
 
 ## Fase 3 – Tienda
@@ -49,7 +51,7 @@ Todos los pasos del proyecto y su estado. Es el **único sitio** donde se lleva 
 ## Fase 4 – Carrito
 
 - [ ] **4.1** Servicio del carrito en Angular
-- [ ] **4.2** Botón "añadir al carrito"
+- [ ] **4.2** Botón "añadir al carrito": si el cliente no ha iniciado sesión, le lleva a iniciar sesión o crear cuenta y, al terminar, vuelve al producto
 - [ ] **4.3** Vista del carrito con el total
 - [ ] **4.4** Cambiar cantidades y quitar productos
 - [ ] **4.5** Guardar el carrito para que no se pierda al recargar
@@ -89,7 +91,7 @@ Todos los pasos del proyecto y su estado. Es el **único sitio** donde se lleva 
 ## Fase 8 – Diseño negro con grafitis
 
 - [x] **8.1** Título GARABATOZ en estilo grafiti (adelantado) · [explicación](SEGUIMIENTO.md#81-título-garabatoz-en-estilo-grafiti-25112026) · [letras más gordas](SEGUIMIENTO.md#82-letras-del-título-más-gordas-25112026)
-- [ ] **8.2** Menú de navegación
+- [ ] **8.2** Menú de navegación (ya hay una cabecera básica con la marca y el botón "Iniciar sesión": ver [explicación](SEGUIMIENTO.md#812-cabecera-con-el-botón-iniciar-sesión-arriba-a-la-derecha-03122026))
 - [ ] **8.3** Pie de página
 - [ ] **8.4** Fondos con grafitis originales
 - [ ] **8.5** Estilo de botones y formularios

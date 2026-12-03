@@ -63,6 +63,13 @@ Cada decisión indica quién la tomó:
 - **Qué:** ningún emoji en el código (`console.log`, mensajes, HTML, comentarios) ni en la documentación (`.md`).
 - **Por qué:** decisión de Paulo; el código queda más limpio y profesional (y algunas terminales no los muestran bien).
 
+### 1.6.2 Sin archivos ni configuración que no se usen [Paulo]
+- **Qué:** se quitaron el README de ejemplo de Angular, `app.css` (vacío) y toda la configuración de tests automáticos
+  (`tsconfig.spec.json`, `vitest`, `jsdom`, script y bloque `test`).
+- **Por qué:** proyecto limpio; lo que no se usa solo confunde.
+- **Si el profe pide tests más adelante**, habría que volver a añadir esa configuración.
+- **Los `package-lock.json` sí se suben a git:** fijan las versiones exactas para que todos los ordenadores instalen lo mismo.
+
 ### 1.7 Catálogo: ropa ancha, gorras y chándal, sin cadenas [Paulo]
 - **Por qué:** es el estilo de la marca (raperos de los 2000) pero no quiero vender joyería.
 
@@ -213,6 +220,59 @@ Cada decisión indica quién la tomó:
   saco la lógica a una clase aparte. Al ponerla en `providers` de la vista, **cada vista tiene su propio controlador**
   y se borra al salir de ella.
 - **Descartado:** meter la lógica en el `.ts` del componente → funciona, pero no sería MVC.
+
+### 4.4.1 Un único servicio para TODAS las peticiones: `ApiService` [Paulo]
+- **Qué:** `_shared_/services/ApiService.ts` es el único archivo del frontend que usa `HttpClient`.
+  Estado, registro, login y, más adelante, productos, carrito, direcciones y pedidos: todo sale de ahí.
+- **Por qué:** lo pidió el profe: centralizar las peticiones en un único servicio. Ya se cumplía que vistas y
+  controladores no hicieran peticiones, pero estaban repartidas en dos servicios (`EstadoService` y `ClienteService`).
+- **URL base `/api` escrita una sola vez** dentro del servicio: si cambia la dirección del servidor, se toca una línea.
+- **Métodos agrupados por tema** con comentarios, para que siga siendo fácil de leer cuando crezca.
+- **Nombre `ApiService`** [Paulo]: el más habitual; dice que es "el servicio que habla con la API".
+- **Descartado:** un servicio por tema (`ClienteService`, `ProductoService`...). Es lo más común en Angular,
+  pero el profe pide un único servicio.
+
+### 4.4.2 Modelos con `interface` y separados por zona [Técnica]
+- `ICliente`/`ICuenta` en `zonaCliente/_shared_/models` (los usa toda la zona del cliente);
+  `IAuth` (datos y respuestas de login/registro) en `zonaCliente/auth/models` (solo los usa el login).
+  Misma organización que PcComponentes.
+- **`interface` y no `class`:** solo describen la forma de los datos que llegan en JSON; no hace falta crear objetos con `new`.
+- **Sin `password` en `ICuenta`:** Node nunca la manda; si estuviera en el tipo, parecería que sí.
+- **`IRespuestaApi` con `ok` y `mensaje` y las demás la extienden:** todas las respuestas de Node tienen esa forma.
+- **Prefijo `I` en el nombre de la interfaz y del archivo** (`ICliente` en `ICliente.ts`) [Paulo]: la `I` indica que es una
+  *interface* y no una clase. La guía oficial de Angular no la recomienda y en PcComponentes los archivos iban sin `I`
+  (`Cuenta.ts` con `ICuenta` dentro), pero se decidió dejarlo así y seguir igual en el resto del proyecto.
+
+### 4.4.3 Vista de login/registro: una sola página con dos modos [Propuesta]
+- **Una página `/login` que cambia entre "Iniciar sesión" y "Crear cuenta"**, como en PcComponentes, en vez de dos páginas.
+- **Cajas definidas en una lista (`ICajaTexto`) y pintadas con `@for`**, igual que `cajasTexto` en PcComponentes.
+- **El estado (modo y cajas visibles) en `LoginRegistroController`**, no en el componente: así se respeta el MVC del profe.
+- **`cajasVisibles` como `computed`**: se recalcula solo al cambiar de modo.
+- **Caja "Repetir contraseña" solo en el frontend:** Node no la necesita; se comprobará en el controlador (paso 2.8).
+- **Sin imagen lateral ni reCaptcha** (que sí había en PcComponentes): no hacen falta para el proyecto.
+- **Modo oscuro de Bootstrap (`data-bs-theme="dark"`)** para las cajas; el estilo grafiti llega en la fase 8.
+
+### 4.4.4 Cabecera común con "Iniciar sesión" arriba a la derecha [Paulo]
+- **Qué:** una cabecera en `app.html`, encima del `<router-outlet />`, que sale en todas las páginas.
+- **Por qué:** es donde se busca la cuenta en cualquier tienda, y el inicio queda libre para los productos.
+- **En `_shared_/views` y sin controlador:** es de toda la web y, de momento, solo tiene enlaces.
+
+### 4.4.5 Se pide iniciar sesión al añadir al carrito, no antes [Paulo]
+- **Qué:** se puede ver el catálogo sin cuenta. Al pulsar "añadir al carrito" sin haber iniciado sesión,
+  se lleva al cliente a `/login` y, al terminar, vuelve al producto.
+- **Por qué:** el cliente mira primero sin obligaciones, y el carrito queda siempre ligado a una cuenta
+  (más sencillo: no hay que juntar un carrito "anónimo" con el de la cuenta al iniciar sesión).
+- **Alternativa valorada:** dejar añadir al carrito sin cuenta y pedirla solo al pagar (como hace PcComponentes).
+  Corta menos al cliente, pero es más complicado: habría que guardar el carrito sin cuenta y unirlo después.
+
+### 4.4.6 Formulario de login/registro [Técnica]
+- **Comprobar en el navegador y también en Node:** en el navegador para avisar al momento; en Node porque el navegador se puede saltar.
+- **Al crear la cuenta se inicia sesión directamente:** un paso menos para el cliente.
+- **Volver a la página de origen con `?volver=` en la URL:** lo usará el carrito (fase 4) para volver al producto.
+- **Se espera 1,5 s antes de volver:** para que se vea el mensaje de bienvenida.
+- **Datos del formulario en un signal con un objeto (`Record<string, string>`)** y no con `FormsModule`/`ReactiveForms`:
+  sigue el estilo de PcComponentes (`ChangeFormData(id, valor)`) y encaja con las cajas definidas en una lista.
+- **Contraseñas sin `trim`:** un espacio puede ser parte de la contraseña.
 
 ### 4.5 Signals para el estado de la vista [Técnica]
 - **Por qué:** es lo recomendado en Angular moderno. Cuando cambia el valor, la vista se repinta sola,

@@ -860,3 +860,358 @@ ClienteController.obtenerPerfil()
 3. Pestaña **Auth → Bearer** y pega el token (Thunder Client añade él solo la cabecera `Authorization: Bearer ...`).
 4. **Send** → 200 con tus datos. Prueba a quitar el token o cambiarle una letra → 401.
 
+### 8.10 FASE 2 · Paso 6 – Modelos del cliente y ClienteService en Angular (03/12/2026)
+
+**Qué:** primer paso del login en Angular. Todavía no se ve nada en pantalla: se prepara **cómo habla Angular con
+los endpoints** de registro y login que ya funcionan en Node.
+
+**Archivos (todos NUEVOS):**
+
+| Archivo | Qué es |
+|---|---|
+| `frontend/src/modulos/zonaCliente/_shared_/models/ICliente.ts` | Forma del cliente y su cuenta (lo que devuelve Node, sin password) |
+| `frontend/src/modulos/zonaCliente/auth/models/IAuth.ts` | Lo que se manda al registro/login y lo que responde Node |
+| `frontend/src/modulos/_shared_/services/ClienteService.ts` | Servicio con los métodos `registro()` y `login()` |
+
+**Dónde encaja (MVC del profe):**
+```
+vista login-registro  <---->  controlador (paso 2.8)  <---->  ClienteService  ======>  Node /api/auth
+      (paso 2.7)                                              (ESTE PASO)
+```
+
+**1. Los modelos (`interface`)**
+
+Una `interface` de TypeScript describe **la forma** de un objeto: qué campos tiene y de qué tipo.
+No genera código; solo sirve para que el editor y el compilador avisen si te equivocas.
+
+> **Analogía:** es la plantilla de un formulario en papel. No es el formulario relleno, es la que dice
+> "aquí va el email, aquí el teléfono". Si intentas escribir `cliente.emial`, TypeScript te avisa.
+
+- `ICliente` / `ICuenta` → igual que lo que devuelve `Cliente.aPublico()` en Node. **No tiene `password`**:
+  Node nunca la manda.
+- `IDatosRegistro` / `IDatosLogin` → lo que se manda en el body. `telefono?` lleva `?` = opcional.
+- `IRespuestaApi` → todas las respuestas de Node llevan `ok` y `mensaje`.
+- `IRespuestaRegistro` / `IRespuestaLogin` → `extends IRespuestaApi`: tienen `ok` y `mensaje` **más** lo suyo
+  (`idCliente` o `accessToken` + `cliente`). `extends` = "hereda los campos de".
+- `direcciones: any[]` → de momento sin tipo concreto; se tiparán en la fase de envíos.
+
+Los modelos del cliente van en `zonaCliente/_shared_/models` porque los usarán varias partes de la zona del cliente
+(login, mi cuenta, pedidos). Los del login/registro van en `zonaCliente/auth/models` porque solo los usa esa parte.
+Es la misma organización que el proyecto de PcComponentes.
+
+**2. El servicio (`ClienteService`)**
+
+```ts
+registro(datos: IDatosRegistro): Observable<IRespuestaRegistro> {
+    return this.http.post<IRespuestaRegistro>('/api/auth/registro', datos);
+}
+```
+
+- **Es el único sitio que hace peticiones HTTP del cliente**, como pidió el profe en la corrección
+  ("centralizar en `ClienteService` las peticiones con HttpClient"). Los controladores nunca usan `HttpClient`.
+  En fases siguientes se le añadirán los métodos de perfil, direcciones y pedidos.
+- Va en `modulos/_shared_/services` (junto a `EstadoService`) porque lo usarán varias zonas.
+- `@Injectable({ providedIn: 'root' })` → una sola instancia para toda la app.
+- `this.http.post<IRespuestaLogin>(url, datos)` → hace el POST mandando `datos` como JSON.
+  El `<IRespuestaLogin>` le dice a TypeScript qué forma tendrá la respuesta.
+- Devuelve un **`Observable`**: la respuesta todavía no ha llegado. La petición **no se envía hasta que alguien
+  se suscribe** (`.subscribe(...)`), cosa que hará el controlador en el paso 2.8.
+
+  > **Analogía:** el Observable es el ticket del pedido en una hamburguesería. Con el ticket aún no tienes la comida;
+  > cuando la tienen lista, te avisan (`next`), o te dicen que se ha acabado (`error`).
+- **Errores:** si Node responde 400, 401, 409 o 500, `HttpClient` no devuelve la respuesta normal: lanza un
+  `HttpErrorResponse`. El texto que manda Node ("Email o contraseña incorrectos"...) está en `error.error.mensaje`.
+  Lo usará el controlador para enseñárselo al usuario.
+- Rutas relativas (`/api/auth`) → el `proxy.conf.json` las manda a Node, como en `EstadoService`.
+
+**Pruebas hechas:**
+- `ng build` compila sin errores.
+- Como todavía nadie usa el servicio, Angular no lo revisa al compilar. Se comprobó aparte con un archivo temporal
+  que llama a `login()` y `registro()` y lee `accessToken`, `cliente.cuenta.email` e `idCliente`: los tipos cuadran.
+
+**Cómo probarlo tú:** todavía no hay nada que ver en pantalla. Se probará de verdad en el paso 2.8,
+cuando el formulario use el servicio.
+
+### 8.11 FASE 2 · Paso 7 – Vista del login y registro (03/12/2026)
+
+**Qué:** nueva página `http://localhost:4200/login` con el formulario de **Iniciar sesión / Crear cuenta**,
+pasado a Angular desde el `login-registro` de PcComponentes. De momento solo es la **vista**: el botón de abajo
+cambia entre los dos modos, pero el formulario todavía no envía nada (eso es el paso 2.8).
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `zonaCliente/auth/models/ICajaTexto.ts` | NUEVO. Forma de cada caja de texto (como en PcComponentes) |
+| `zonaCliente/auth/controllers/LoginRegistroController.ts` | NUEVO. Estado de la vista: modo login/registro y cajas visibles |
+| `zonaCliente/auth/views/login-registro/login-registro.ts` | NUEVO. Componente de la vista |
+| `zonaCliente/auth/views/login-registro/login-registro.html` | NUEVO. El formulario |
+| `zonaCliente/auth/views/login-registro/login-registro.css` | NUEVO. Estilo básico oscuro |
+| `app/app.routes.ts` | Ruta nueva `{ path: 'login', component: LoginRegistro }` |
+| `zonaTienda/inicio/views/inicio/inicio.html` y `inicio.ts` | Botón "Iniciar sesión / Crear cuenta" que lleva a `/login` |
+
+**Qué hay en el formulario:**
+
+| Modo | Cajas | Extra |
+|---|---|---|
+| Iniciar sesión | E-mail, Contraseña | |
+| Crear cuenta | Nombre, Apellidos, E-mail, Teléfono (opcional), Contraseña, Repetir contraseña | Casillas de privacidad (obligatoria) y descuentos |
+
+Arriba hay un botón "Continuar con Google (próximamente)", desactivado: se conectará en la fase 7.
+
+**Cómo funciona:**
+
+1. **Las cajas se definen en una lista** en el controlador (igual que `cajasTexto` en PcComponentes):
+   ```ts
+   { id: 'email', placeholder: 'E-mail', type: 'email', enLogin: true, enRegistro: true }
+   ```
+   Cada caja dice si se ve en login, en registro o en los dos.
+
+2. **`cajasVisibles` es un `computed`**: un signal que se **calcula** a partir de otro.
+   ```ts
+   readonly cajasVisibles = computed(() =>
+       this.cajasTexto.filter(caja => this.enLogin() ? caja.enLogin : caja.enRegistro)
+   );
+   ```
+   Cuando `enLogin` cambia, `cajasVisibles` se recalcula solo, y la vista se repinta sola.
+   > **Analogía:** es como una celda de Excel con fórmula: si cambias la celda de la que depende, se actualiza sola.
+
+3. **La vista pinta las cajas con `@for`** y las casillas con `@if (!ctrl.enLogin())`.
+   `track caja.id` le dice a Angular cómo reconocer cada caja para no repintarlas todas.
+
+4. **El botón de abajo** llama a `ctrl.alternarLoginRegistro()`, que cambia `enLogin` de `true` a `false` o al revés.
+
+5. **`routerLink="/login"`** (en el inicio) y **`routerLink="/"`** (en "Volver a la tienda") navegan dentro de Angular
+   **sin recargar la página**. Por eso los componentes importan `RouterLink`.
+
+6. **`data-bs-theme="dark"`**: modo oscuro de Bootstrap 5.3. Con un solo atributo, las cajas y botones de Bootstrap
+   salen en oscuro, a juego con el fondo negro.
+
+**MVC:** igual que en el inicio, la lógica de la vista va en un **controlador** aparte (`LoginRegistroController`),
+y la vista solo pinta lo que hay en `ctrl` y le avisa de los clics. En PcComponentes esto estaba dentro del propio
+componente; aquí se separa para seguir el MVC que pide el profe.
+
+**Diferencias con el de PcComponentes:**
+- Se han quitado la imagen lateral, el reCaptcha y el `StoreGlobal`, que este proyecto todavía no tiene.
+- Se han añadido **Apellidos** y **Teléfono**, que pide el endpoint de registro de Node.
+- El filtro de cajas es más sencillo: si estás en login, las de login; si no, las de registro.
+
+**Pruebas hechas:**
+- `ng build` compila sin errores.
+- Se abrió en un navegador automático: el botón del inicio lleva a `/login`; en login se ven 2 cajas
+  (email y contraseña) y en registro 6 cajas más las 2 casillas; el botón de abajo cambia de un modo a otro.
+  Ningún error en la consola.
+
+**Cómo probarlo tú:** con `npm start` en `frontend`, abre http://localhost:4200, pulsa
+"Iniciar sesión / Crear cuenta" y prueba el botón de abajo para cambiar de modo.
+
+### 8.12 Cabecera con el botón "Iniciar sesión" arriba a la derecha (03/12/2026)
+
+**Qué:** el acceso a la cuenta pasa del centro del inicio a una **cabecera** que sale arriba en **todas** las páginas:
+a la izquierda "GARABATOZ" (lleva al inicio) y a la derecha el botón "Iniciar sesión" (lleva a `/login`).
+
+**Por qué:** es donde la gente busca la cuenta en cualquier tienda, y así el cliente puede mirar los productos
+sin que le pidan nada. Solo tendrá que entrar cuando quiera añadir algo al carrito (ver `PLAN.md`, paso 4.2).
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `modulos/_shared_/views/cabecera/cabecera.ts` | NUEVO. Componente de la cabecera |
+| `modulos/_shared_/views/cabecera/cabecera.html` | NUEVO. Marca a la izquierda, botón a la derecha |
+| `modulos/_shared_/views/cabecera/cabecera.css` | NUEVO. Borde de abajo y la marca con la fuente grafiti |
+| `app/app.html` | `<app-cabecera />` encima del `<router-outlet />` |
+| `app/app.ts` | Importa `Cabecera` |
+| `zonaTienda/inicio/views/inicio/inicio.html` y `inicio.ts` | Se quita el botón del centro (y el `RouterLink` que ya no hace falta) |
+
+**Cómo funciona:**
+
+- **`app.html` es el "marco" de toda la web.** Lo que se pone ahí sale siempre; el `<router-outlet />` es el hueco
+  donde cambia la página según la URL. Al poner `<app-cabecera />` encima, la cabecera sale en todas las páginas.
+  > **Analogía:** `app.html` es el marco de un cuadro y `<router-outlet />` el lienzo que se cambia.
+  > La cabecera va pegada al marco, así que no se mueve al cambiar el lienzo.
+- **Va en `modulos/_shared_/views`** porque es de toda la web, no de una zona concreta (igual que la carpeta
+  `_shared_/views` de PcComponentes).
+- **No tiene controlador:** ahora mismo solo son dos enlaces, sin estado ni lógica. Cuando el cliente haya iniciado
+  sesión (paso 2.9) enseñará su nombre, y entonces tendrá controlador.
+- `d-flex justify-content-between` (Bootstrap) → pone un elemento a cada extremo: marca a la izquierda, botón a la derecha.
+- La marca usa la misma fuente grafiti que el título (`Sedgwick Ave Display`).
+
+**Pruebas hechas:** `ng build` sin errores; en un navegador automático el botón de la cabecera lleva a `/login`
+y "GARABATOZ" vuelve a `/`.
+
+### 8.13 Un único servicio para todas las peticiones: `ApiService` (03/12/2026)
+
+**Qué:** `EstadoService` y `ClienteService` se juntan en **un solo servicio**, `ApiService`. Es el **único archivo
+de todo el frontend que usa `HttpClient`**: todas las peticiones de Angular a Node salen de ahí.
+
+**Por qué:** lo pidió el profe: centralizar las peticiones en un único servicio, en vez de tenerlas repartidas.
+
+> **Aviso:** los apartados anteriores (5.3 y 8.10) explican `EstadoService` y `ClienteService` tal como eran entonces.
+> Desde este cambio ya no existen: su código está dentro de `ApiService`.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `_shared_/services/ApiService.ts` | NUEVO. Métodos `comprobarEstado()`, `registro()` y `login()` |
+| `_shared_/services/EstadoService.ts` | BORRADO (su método está ahora en `ApiService`) |
+| `_shared_/services/ClienteService.ts` | BORRADO (sus métodos están ahora en `ApiService`) |
+| `zonaTienda/inicio/controllers/InicioController.ts` | Usa `ApiService` en vez de `EstadoService` |
+| `zonaCliente/auth/controllers/LoginRegistroController.ts` | Solo comentarios: ahora nombra `ApiService` |
+
+**Antes y después:**
+```
+antes:    InicioController        → EstadoService   → GET  /api/estado
+          (login, en el 2.8)      → ClienteService  → POST /api/auth/registro, /api/auth/login
+
+ahora:    InicioController        ┐
+          LoginRegistroController ┴→ ApiService     → todas las peticiones a /api/...
+```
+
+**Cómo está organizado `ApiService`:**
+
+- **La URL base se escribe una sola vez:** `private readonly urlBase = '/api';`. Cada método construye su dirección
+  a partir de ella: `` `${this.urlBase}/auth/login` ``. Si algún día el servidor cambia de dirección
+  (por ejemplo, al subirlo a internet), solo se cambia esa línea.
+  - `` `...${...}...` `` son *template strings*: texto entre comillas invertidas donde `${}` mete el valor de una variable.
+- **Métodos agrupados por tema**, separados con un comentario (`ESTADO DEL SERVIDOR`, `AUTENTICACION`...).
+  Cuando lleguen productos, carrito, direcciones y pedidos, se añadirá un bloque por tema. Así no se convierte en un lío.
+- **En el paso 2.9**, el token del login (`Authorization: Bearer ...`) también se añadirá desde aquí,
+  así que quedará en un solo sitio.
+
+> **Analogía:** es la única ventanilla de un ayuntamiento. Da igual qué trámite quieras hacer:
+> todos pasan por la misma ventanilla, y cada trámite tiene su formulario (su método).
+
+**Cómo comprobar que está centralizado:** buscar `HttpClient` en el frontend (en VS Code, **Ctrl + Shift + F**).
+Solo debe salir en `ApiService.ts` y en `app.config.ts` (que solo lo activa con `provideHttpClient()`).
+
+**Pruebas hechas:** `ng build` sin errores; comprobación de tipos de `registro()` y `login()`;
+ninguna referencia a los servicios antiguos en el código.
+
+**Cómo probarlo tú:** recarga http://localhost:4200. El mensaje verde del inicio ya sale de `ApiService`:
+si lo ves, funciona.
+
+### 8.14 Limpieza: quitar archivos y configuración que no se usan (03/12/2026)
+
+**Qué:** se revisó todo el proyecto buscando archivos sueltos. Todo el código escrito se usa; lo que sobraba
+era lo que Angular crea automáticamente al empezar un proyecto.
+
+**Quitado:**
+
+| Qué | Por qué sobraba |
+|---|---|
+| `frontend/README.md` | README de ejemplo de Angular, en inglés. Repetía el `README.md` principal |
+| `frontend/src/app/app.css` | Estaba vacío. Se quita también su línea `styleUrl` en `app.ts` |
+| `frontend/tsconfig.spec.json` | Configuración para tests automáticos, que no hacemos |
+| Script `"test"` y paquetes `vitest` y `jsdom` en `frontend/package.json` | Lo mismo: herramientas de tests |
+| Bloque `"test"` en `frontend/angular.json` | Lo mismo |
+| Línea `"analytics"` en `frontend/angular.json` | La añade Angular al responder si quieres compartir estadísticas. No es del proyecto |
+
+**Se deja, aunque lo parezca:**
+
+| Qué | Por qué se queda |
+|---|---|
+| `frontend/.vscode/` | Configuración de VS Code (extensión recomendada, depurar). No afecta al proyecto |
+| `frontend/public/favicon.ico` | Es el icono de la pestaña. Ahora es el de Angular; se cambiará en la fase 8 |
+| `.editorconfig`, `.prettierrc` | Le dicen a VS Code cómo formatear el código |
+| `find`, `updateOne`, `deleteOne` de `DbService` | Aún no se usan, pero hacen falta en las próximas fases |
+| `desconectar()` de `DbService` | Para cerrar bien la conexión en el despliegue |
+
+**Los `package-lock.json` ahora se suben a GitHub.** No sobran: apuntan la versión **exacta** de cada paquete
+instalado. Así, en casa, en el instituto y en el ordenador del profe se instala exactamente lo mismo.
+> **Analogía:** el `package.json` dice "quiero Bootstrap 5.3 o parecido"; el `package-lock.json` dice
+> "instalé exactamente la 5.3.9". Es la diferencia entre "una pizza mediana" y el ticket con todo lo que llevaba.
+
+**Nota:** `vitest` sigue apareciendo dentro del `package-lock.json`, pero ya no es nuestro: es una dependencia
+opcional del propio Angular.
+
+**Para que Angular no vuelva a meter la línea `"analytics"`**, en cada ordenador una vez:
+```
+npx ng analytics disable --global
+```
+
+### 8.15 FASE 2 · Paso 8 – El formulario de login y registro funciona (03/12/2026)
+
+**Qué:** el formulario de `/login` ya **crea cuentas e inicia sesión de verdad** contra Node, y enseña los errores.
+Al crear una cuenta, inicia sesión directamente. Al iniciar sesión, vuelve a la página de la que venía el cliente.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `zonaCliente/auth/controllers/LoginRegistroController.ts` | Datos del formulario, comprobaciones, envío con `ApiService`, errores y éxito |
+| `zonaCliente/auth/views/login-registro/login-registro.html` | Las cajas avisan al controlador al escribir; mensajes rojo/verde; `<form>` para enviar con Enter |
+
+**Recorrido al pulsar "Iniciar sesión":**
+```
+vista (form submit)
+  → ctrl.enviar()
+      1. COMPROBAR en el navegador     ¿faltan datos?  → mensaje rojo, no se llama a Node
+      2. ApiService.login({ email, password })  ======>  POST /api/auth/login
+             next  → mensaje verde "Hola, Paulo. Sesion iniciada" → a los 1,5 s vuelve a la página de origen
+             error → mensaje rojo con el texto que manda Node ("Email o contraseña incorrectos")
+```
+
+**Recorrido al pulsar "Crear cuenta":**
+```
+ctrl.enviar()
+   1. COMPROBAR   nombre, apellidos, email, contraseña >= 8, las dos contraseñas iguales, privacidad marcada
+   2. ApiService.registro(...)  → si va bien, ApiService.login(...) con el mismo email y contraseña
+```
+
+**Lo importante del controlador:**
+
+- **Los datos del formulario están en un signal:** `datos = signal<Record<string, string>>({})`.
+  `Record<string, string>` = un objeto con textos dentro: `{ email: '...', password: '...' }`.
+- **`actualizarCampo(id, valor)`** se llama con cada letra que se escribe:
+  ```ts
+  this.datos.set({ ...this.datos(), [id]: valor });
+  ```
+  - `...this.datos()` copia todo lo que ya había, y `[id]: valor` cambia solo esa caja.
+  - Se crea un objeto **nuevo** porque un signal solo avisa del cambio si le das algo nuevo, no si modificas el que tiene.
+- **Se comprueba en el navegador antes de llamar a Node** (`_validarLogin`, `_validarRegistro`): así el usuario ve
+  el error al momento, sin esperar al servidor. **Node lo vuelve a comprobar** igualmente (paso 2.2):
+  el navegador se puede saltar, el servidor no.
+- **"Repetir contraseña" solo se comprueba aquí**: Node no la recibe, solo le llega la contraseña buena.
+- **Las contraseñas no se recortan** (`trim`): un espacio puede ser parte de la contraseña. El resto de cajas sí.
+- **`subscribe({ next, error })`**: aquí es donde por fin se envía la petición (el ticket de la hamburguesería del 2.6).
+  - `next` → ha ido bien.
+  - `error` → Node respondió 400/401/409/500, o no respondió. El texto de Node está en `err.error.mensaje`;
+    si no hay (servidor apagado), se enseña "No se ha podido conectar con el servidor".
+- **`cargando`** desactiva el botón y enseña un spinner mientras se espera a Node: así no se envía dos veces.
+- **Volver a la página de origen:** se lee el parámetro `volver` de la URL. Por ejemplo, en la fase 4, al pulsar
+  "añadir al carrito" sin sesión se irá a `/login?volver=/producto/123`, y al entrar se volverá al producto.
+  Si no hay `volver`, al inicio. Se usa `Router.navigateByUrl()` para navegar desde código.
+
+**Lo importante de la vista:**
+
+- **`<form (submit)="$event.preventDefault(); ctrl.enviar()">`**: con un `<form>`, pulsar **Enter** también envía.
+  `preventDefault()` evita que el navegador recargue la página (lo que hace un formulario por defecto).
+- **El botón principal es `type="submit"`** (envía el form); el de cambiar de modo es `type="button"` (no lo envía).
+- **`(input)="ctrl.actualizarCampo(caja.id, $any($event.target).value)"`**: avisa al controlador de cada letra.
+  `$event.target` es la caja; `$any(...)` le dice a TypeScript "confía en mí, tiene `.value`".
+- **`[value]="ctrl.datos()[caja.id] ?? ''"`**: la caja enseña lo que hay guardado. Así, si escribes el email
+  y cambias de modo, el email sigue escrito.
+- **Casillas:** `[checked]` enseña el valor y `(change)` lo guarda en su signal.
+
+**Aviso:** todavía **no se guarda la sesión**. Al recargar la página, se pierde. Guardar el token en el navegador
+y enseñar el nombre en la cabecera es el paso 2.9.
+
+**Pruebas hechas** (navegador automático contra las rutas reales de Node, con una base de datos de prueba en memoria):
+
+| Prueba | Resultado |
+|---|---|
+| Iniciar sesión sin escribir nada | Escribe tu email y tu contraseña |
+| Email que no existe (enviado con Enter) | Email o contraseña incorrectos (mensaje de Node) |
+| Cambiar a "Crear cuenta" con el email escrito | El email sigue escrito |
+| Contraseñas distintas | Las contraseñas no coinciden |
+| Sin marcar privacidad | Debes aceptar la politica de privacidad |
+| Registro correcto | Hola, Paulo. Sesion iniciada → vuelve al inicio |
+| Registro con el mismo email en mayúsculas | Ya existe una cuenta con ese email (mensaje de Node) |
+| Contraseña mala | Email o contraseña incorrectos |
+| Login correcto | Hola, Paulo. Sesion iniciada |
+
+**Cómo probarlo tú:** con el backend (`npm run dev`) y el frontend (`npm start`) arrancados, pulsa "Iniciar sesión"
+en la cabecera, crea una cuenta y prueba los errores de la tabla. En Atlas verás el cliente nuevo.
+
