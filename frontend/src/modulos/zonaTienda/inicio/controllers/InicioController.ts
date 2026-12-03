@@ -1,11 +1,11 @@
 //CONTROLADOR: guarda el estado de la vista y la logica; NO hace peticiones http, se las pide al servicio
 //   vista <----> CONTROLADOR <----> servicio <======> nodejs
 import { Injectable, inject, signal } from '@angular/core';
-import { EstadoService } from '../../../_shared_/services/EstadoService';
+import { ApiService } from '../../../_shared_/services/ApiService';
 
 @Injectable()
 export class InicioController {
-    private estadoService = inject(EstadoService);
+    private apiService = inject(ApiService);
 
     //signals: variables "reactivas", cuando cambian la vista se repinta sola
     readonly cargando = signal<boolean>(true);
@@ -14,7 +14,7 @@ export class InicioController {
 
     comprobarServidor(): void {
         this.cargando.set(true);
-        this.estadoService.comprobarEstado().subscribe({
+        this.apiService.comprobarEstado().subscribe({
             next: (respuesta) => {
                 this.conectado.set(respuesta.ok);
                 this.mensaje.set(respuesta.mensaje);
