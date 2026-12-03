@@ -1,10 +1,10 @@
 import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { Cabecera } from '../modulos/_shared_/views/cabecera/cabecera';
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, Cabecera],
   selector: 'app-root',
-  styleUrl: './app.css',
   templateUrl: './app.html',
 })
 export class App {}

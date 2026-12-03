@@ -1,0 +1,12 @@
+/* cabecera basica: el menu completo con estilo grafiti llega en la fase 8 */
+.cabecera {
+    border-bottom: 1px solid #222;
+}
+
+.marca {
+    font-family: 'Sedgwick Ave Display', cursive;   /* misma fuente que el titulo grafiti */
+    font-size: 1.6rem;
+    color: #fff;
+    text-decoration: none;
+    letter-spacing: 0.05em;
+}
