@@ -1,0 +1,41 @@
+/* estilo basico (fondo negro de la marca). El estilo grafiti de botones y formularios llega en la fase 8 */
+.caja-login {
+    background-color: #111;
+    border: 1px solid #333;
+    border-radius: 0.75rem;
+    padding: 2rem;
+}
+
+.volver {
+    color: #aaa;
+    text-decoration: none;
+}
+.volver:hover {
+    color: #fff;
+}
+
+/* boton principal: blanco con letras negras, como el titulo GARABATOZ */
+.btn-garabatoz {
+    background-color: #fff;
+    color: #000;
+    font-weight: 700;
+    border: 2px solid #fff;
+}
+.btn-garabatoz:hover {
+    background-color: #000;
+    color: #fff;
+}
+
+/* linea con el texto "o bien" en medio */
+.separador {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: #888;
+}
+.separador::before,
+.separador::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid #333;
+}

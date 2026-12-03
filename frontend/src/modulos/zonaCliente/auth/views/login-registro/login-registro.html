@@ -1,0 +1,92 @@
+<!-- data-bs-theme="dark": modo oscuro de Bootstrap 5.3 para las cajas y botones (fondo negro de la marca) -->
+<div class="container py-5" data-bs-theme="dark">
+    <div class="row justify-content-center">
+        <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+
+            <a routerLink="/" class="volver">&larr; Volver a la tienda</a>
+
+            <div class="caja-login mt-3">
+                <!-- titulo: cambia segun el modo -->
+                <h2 class="mb-4">{{ ctrl.enLogin() ? 'Iniciar sesión' : 'Crear cuenta' }}</h2>
+
+                <!-- boton de Google: se conecta en la fase 7 -->
+                <div class="d-grid">
+                    <button type="button" class="btn btn-outline-light" disabled>
+                        Continuar con Google (próximamente)
+                    </button>
+                </div>
+
+                <div class="separador my-4"><span>o bien</span></div>
+
+                <!-- <form> para que al pulsar Enter tambien se envie. preventDefault evita que el navegador recargue la pagina -->
+                <form (submit)="$event.preventDefault(); ctrl.enviar()" novalidate>
+
+                    <!-- cajas de texto: el @for pinta SOLO las que tocan (login o registro), calculadas en el controlador.
+                         (input) avisa al controlador de cada letra escrita; [value] mantiene lo escrito al cambiar de modo -->
+                    @for (caja of ctrl.cajasVisibles(); track caja.id) {
+                        <div class="form-floating mb-3">
+                            <input class="form-control"
+                                   [type]="caja.type"
+                                   [id]="caja.id"
+                                   [placeholder]="caja.placeholder"
+                                   [value]="ctrl.datos()[caja.id] ?? ''"
+                                   (input)="ctrl.actualizarCampo(caja.id, $any($event.target).value)" />
+                            <label [for]="caja.id">{{ caja.placeholder }}</label>
+                        </div>
+                    }
+
+                    <!-- casillas: solo en "Crear cuenta" -->
+                    @if (!ctrl.enLogin()) {
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="aceptaPrivacidad"
+                                   [checked]="ctrl.aceptaPrivacidad()"
+                                   (change)="ctrl.aceptaPrivacidad.set($any($event.target).checked)" />
+                            <label class="form-check-label" for="aceptaPrivacidad">
+                                He leído y acepto la <a href="#">política de privacidad</a>
+                            </label>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="aceptaNovedades"
+                                   [checked]="ctrl.aceptaNovedades()"
+                                   (change)="ctrl.aceptaNovedades.set($any($event.target).checked)" />
+                            <label class="form-check-label" for="aceptaNovedades">
+                                Quiero recibir <strong>descuentos exclusivos</strong> y novedades por e-mail
+                            </label>
+                        </div>
+                    }
+
+                    <!-- mensajes: error en rojo / exito en verde -->
+                    @if (ctrl.error()) {
+                        <div class="alert alert-danger py-2" role="alert">{{ ctrl.error() }}</div>
+                    }
+                    @if (ctrl.exito()) {
+                        <div class="alert alert-success py-2" role="status">{{ ctrl.exito() }}</div>
+                    }
+
+                    <!-- boton principal: type="submit" -> envia el form. Desactivado mientras espera a nodejs -->
+                    <div class="d-grid mt-2">
+                        <button type="submit" class="btn btn-garabatoz" [disabled]="ctrl.cargando()">
+                            @if (ctrl.cargando()) {
+                                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                            }
+                            {{ ctrl.enLogin() ? 'Iniciar sesión' : 'Crear cuenta' }}
+                        </button>
+                    </div>
+                </form>
+
+                <hr class="my-4" />
+
+                <!-- cambiar de modo (type="button": NO envia el formulario) -->
+                <p class="text-center text-secondary mb-2">
+                    {{ ctrl.enLogin() ? '¿Eres nuevo cliente?' : '¿Ya tienes una cuenta?' }}
+                </p>
+                <div class="d-grid">
+                    <button type="button" class="btn btn-outline-secondary" (click)="ctrl.alternarLoginRegistro()">
+                        {{ ctrl.enLogin() ? 'Crear cuenta' : 'Iniciar sesión' }}
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
