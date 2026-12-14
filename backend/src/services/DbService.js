@@ -41,6 +41,10 @@ export default class DbService {
         return await this.#db.collection(coleccion).findOne(filtro, opciones);
     }
 
+    async insertMany(coleccion, documentos) {
+        return await this.#db.collection(coleccion).insertMany(documentos);
+    }
+
     async insertOne(coleccion, documento) {
         return await this.#db.collection(coleccion).insertOne(documento);
     }
@@ -51,5 +55,9 @@ export default class DbService {
 
     async deleteOne(coleccion, filtro) {
         return await this.#db.collection(coleccion).deleteOne(filtro);
+    }
+
+    async deleteMany(coleccion, filtro) {
+        return await this.#db.collection(coleccion).deleteMany(filtro);
     }
 }

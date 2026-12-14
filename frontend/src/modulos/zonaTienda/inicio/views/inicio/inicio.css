@@ -1,13 +1,24 @@
+/* ================= PORTADA ================= */
+/* la portada ocupa toda la pantalla menos la cabecera (unos 4.5rem) */
+.portada {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 4.5rem);
+    padding: 1.5rem 1rem 1rem;
+    gap: 1.25rem;
+}
+
 /* ---------- TITULO GARABATOZ EN ESTILO GRAFITI ---------- */
 .titulo-grafiti {
     font-family: 'Sedgwick Ave Display', cursive;   /* fuente de grafiti (paquete @fontsource, cargada en angular.json) */
-    font-size: clamp(3.5rem, 13vw, 9rem);           /* tamaño que se adapta: minimo 3.5rem, maximo 9rem */
+    font-size: clamp(3rem, 11vw, 8rem);             /* tamaño que se adapta: minimo 3rem, maximo 8rem */
     font-weight: 400;
     line-height: 1;
     display: flex;
     justify-content: center;
     flex-wrap: wrap;
     letter-spacing: 0.06em;         /* un poco mas de aire: las letras gordas se tocarian */
+    margin: 0;
 }
 
 /* Cada letra se pinta en DOS capas, como un grafiti de verdad:
@@ -17,18 +28,12 @@
     position: relative;             /* para colocar la capa de atras justo debajo */
     display: inline-block;          /* necesario para poder girar cada letra con transform */
     color: #fff;                    /* relleno blanco */
-
-    /* ENGORDAR: un borde BLANCO alrededor del relleno blanco hace la letra mas gruesa.
-       paint-order: el borde se pinta por debajo del relleno */
-    -webkit-text-stroke: 0.03em #fff;
+    -webkit-text-stroke: 0.03em #fff;   /* ENGORDAR: borde blanco alrededor del relleno blanco */
     paint-order: stroke fill;
-
-    /* giro y subida de cada letra: los valores llegan desde inicio.ts como variables CSS */
     transform: rotate(var(--giro, 0deg)) translateY(var(--subida, 0em));
 }
 
-/* capa de atras: la misma letra (la saca del atributo data-letra) pero con un borde
-   negro MAS gordo que el blanco, asi asoma alrededor como contorno */
+/* capa de atras: la misma letra (sale del atributo data-letra) con un borde negro MAS gordo que el blanco */
 .letra::before {
     content: attr(data-letra);
     position: absolute;
@@ -37,18 +42,67 @@
     color: #000;
     -webkit-text-stroke: 0.1em #000;
     paint-order: stroke fill;
-
-    /* sombra 3D: muchas sombras gris oscuro, cada una 1px mas abajo y a la derecha,
-       apiladas parecen un bloque. Sobre ese gris se ve el borde negro */
+    /* sombra 3D: muchas sombras gris oscuro, cada una 1px mas abajo y a la derecha */
     text-shadow:
-        1px 1px 0 #3a3a3a,
-        2px 2px 0 #3a3a3a,
-        3px 3px 0 #3a3a3a,
-        4px 4px 0 #3a3a3a,
-        5px 5px 0 #3a3a3a,
-        6px 6px 0 #3a3a3a,
-        7px 7px 0 #3a3a3a,
-        8px 8px 0 #3a3a3a,
-        9px 9px 0 #3a3a3a,
-        10px 10px 0 #3a3a3a;
+        1px 1px 0 #3a3a3a, 2px 2px 0 #3a3a3a, 3px 3px 0 #3a3a3a, 4px 4px 0 #3a3a3a, 5px 5px 0 #3a3a3a,
+        6px 6px 0 #3a3a3a, 7px 7px 0 #3a3a3a, 8px 8px 0 #3a3a3a, 9px 9px 0 #3a3a3a, 10px 10px 0 #3a3a3a;
+}
+
+/* ---------- LAS DOS MITADES ---------- */
+.mitades {
+    flex: 1;                        /* ocupan todo el alto que queda debajo del titulo */
+    display: flex;
+    gap: 1rem;
+    min-height: 22rem;
+}
+
+.mitad {
+    flex: 1;                        /* las dos miden lo mismo */
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #2a2a2a;
+    border-radius: 1rem;
+    text-decoration: none;
+    overflow: hidden;
+    background-color: #111;
+    background-size: cover;         /* para cuando haya foto de fondo */
+    background-position: center;
+    transition: background-color 0.3s, border-color 0.3s;
+}
+
+/* FOTOS: cuando haya fotos de la marca, se ponen aqui, por ejemplo:
+   .mitad-hombre { background-image: url('/fotos/portada-hombre.jpg'); }
+   .mitad-mujer  { background-image: url('/fotos/portada-mujer.jpg'); }   */
+
+.texto-mitad {
+    font-family: 'Sedgwick Ave Display', cursive;
+    font-size: clamp(2.5rem, 7vw, 5.5rem);
+    color: #fff;
+    letter-spacing: 0.08em;
+    transform: rotate(-4deg);
+    transition: transform 0.3s;
+    text-shadow: 4px 4px 0 #3a3a3a;
+}
+
+/* al pasar el raton (o enfocar con el teclado): la mitad se ilumina y el texto crece un poco */
+.mitad:hover,
+.mitad:focus-visible {
+    background-color: #1e1e1e;
+    border-color: #fff;
+}
+.mitad:hover .texto-mitad,
+.mitad:focus-visible .texto-mitad {
+    transform: rotate(-4deg) scale(1.08);
+}
+
+/* en movil (menos de 768px): una mitad encima de la otra */
+@media (max-width: 767.98px) {
+    .mitades {
+        flex-direction: column;
+    }
+    .mitad {
+        min-height: 12rem;
+    }
 }

@@ -1,0 +1,84 @@
+<div class="container py-4 py-lg-5">
+
+    <!-- barra de arriba: boton del menu de secciones + donde estas ("Hombre / Sudaderas") -->
+    <div class="d-flex align-items-center gap-3 mb-4">
+        <!-- data-bs-toggle y data-bs-target: Bootstrap abre el panel con id "menuSecciones" -->
+        <button type="button" class="boton-menu" data-bs-toggle="offcanvas" data-bs-target="#menuSecciones"
+            aria-controls="menuSecciones">
+            <span class="icono-menu" aria-hidden="true"><span></span><span></span><span></span></span>
+            Secciones
+        </button>
+        <h2 class="titulo mb-0">
+            {{ ctrl.titulo() }}
+            @if (ctrl.nombreSeccion()) {
+                <span class="seccion-actual">/ {{ ctrl.nombreSeccion() }}</span>
+            }
+        </h2>
+    </div>
+
+    @if (ctrl.cargando()) {
+        <div class="spinner-border text-light" role="status"></div>
+    } @else if (ctrl.seccionNoExiste()) {
+        <p class="text-secondary">Esa sección no existe.</p>
+        <a [routerLink]="['/', ctrl.genero()]" class="btn btn-outline-light btn-sm">Ver todo</a>
+    } @else if (ctrl.error()) {
+        <div class="alert alert-danger">{{ ctrl.error() }}</div>
+    } @else if (ctrl.productos().length === 0) {
+        <p class="text-secondary">Todavía no hay prendas en esta sección.</p>
+    } @else {
+        <!-- rejilla de Bootstrap: 2 tarjetas por fila en movil, 3 en tablet, 4 en ordenador -->
+        <div class="row g-4">
+            @for (producto of ctrl.productos(); track producto.id) {
+                <div class="col-6 col-md-4 col-lg-3">
+                    <article class="tarjeta" [class.agotada]="ctrl.agotado(producto)">
+                        <!-- foto: si aun no tiene, un hueco con "GZ" en letra grafiti -->
+                        <div class="foto">
+                            @if (producto.imagenes.length > 0) {
+                                <img [src]="producto.imagenes[0]" [alt]="producto.nombre" />
+                            } @else {
+                                <span class="sin-foto" aria-hidden="true">GZ</span>
+                            }
+                            @if (ctrl.agotado(producto)) {
+                                <span class="etiqueta-agotado">Agotado</span>
+                            }
+                        </div>
+                        <div class="datos">
+                            <h3 class="nombre">{{ producto.nombre }}</h3>
+                            <!-- el pipe "euros" convierte los centimos: 4999 -> 49,99 € -->
+                            <p class="precio">{{ producto.precio | euros }}</p>
+                        </div>
+                    </article>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- MENU DE SECCIONES: panel que sale desde la izquierda (offcanvas de Bootstrap).
+     Bootstrap se encarga de abrirlo, del fondo oscuro, de cerrarlo con Esc o pulsando fuera.
+     data-bs-dismiss="offcanvas" en cada enlace: al elegir una seccion, el panel se cierra -->
+<div class="offcanvas offcanvas-start menu-secciones" tabindex="-1" id="menuSecciones"
+    aria-labelledby="tituloMenuSecciones">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title titulo-menu" id="tituloMenuSecciones">{{ ctrl.titulo() }}</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body">
+        <nav aria-label="Secciones">
+            <ul class="lista-secciones">
+                <!-- exact: true -> "Ver todo" solo se marca en /hombre, no en /hombre/sudaderas -->
+                <li>
+                    <a [routerLink]="['/', ctrl.genero()]" routerLinkActive="activo"
+                        [routerLinkActiveOptions]="{ exact: true }" data-bs-dismiss="offcanvas">Ver todo</a>
+                </li>
+                <!-- las secciones vienen de nodejs: no estan escritas a mano aqui -->
+                @for (seccion of ctrl.secciones(); track seccion.id) {
+                    <li>
+                        <a [routerLink]="['/', ctrl.genero(), seccion.id]" routerLinkActive="activo"
+                            data-bs-dismiss="offcanvas">{{ seccion.nombre }}</a>
+                    </li>
+                }
+            </ul>
+        </nav>
+    </div>
+</div>

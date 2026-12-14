@@ -1,17 +1,19 @@
 //CONTROLADOR de la vista login/registro
 //   vista login-registro <----> LOGINREGISTROCONTROLLER <----> ApiService <======> nodejs
 //Guarda lo que escribe el usuario, lo comprueba, se lo pide a ApiService y enseña el resultado (error o exito).
-//(en el paso 2.9 se guardara el token en el navegador para que la sesion se mantenga)
+//Al iniciar sesion, le pasa el token y el cliente a SesionService, que los guarda en el navegador.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../../_shared_/services/ApiService';
+import { SesionService } from '../../../_shared_/services/SesionService';
 import { ICajaTexto } from '../models/ICajaTexto';
 import { IRespuestaLogin } from '../models/IAuth';
 
 @Injectable()
 export class LoginRegistroController {
     private apiService = inject(ApiService);
+    private sesionService = inject(SesionService);
     private router = inject(Router);
     private rutaActual = inject(ActivatedRoute);
 
@@ -107,6 +109,8 @@ export class LoginRegistroController {
         this.apiService.login({ email, password }).subscribe({
             next: (respuesta: IRespuestaLogin) => {
                 this.cargando.set(false);
+                //GUARDAR la sesion (token + cliente): a partir de aqui toda la app sabe que ha entrado
+                this.sesionService.iniciarSesion(respuesta.accessToken, respuesta.cliente);
                 this.exito.set(`Hola, ${respuesta.cliente.nombre}. Sesion iniciada`);
                 //volver a la pagina de la que venia: /login?volver=/producto/123  ->  /producto/123
                 //(si no viene "volver", al inicio). Se espera un momento para que se vea el mensaje

@@ -1,20 +1,17 @@
-//VISTA: solo pinta lo que tiene el controlador
-//   VISTA <----> controlador <----> servicio <======> nodejs
-import { Component, OnInit, inject } from '@angular/core';
-import { InicioController } from '../../controllers/InicioController';
+//VISTA de la portada: titulo GARABATOZ en grafiti y la pantalla dividida en HOMBRE y MUJER.
+//No tiene controlador: no pide nada a nodejs ni tiene estado, solo son dos enlaces.
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-inicio',
-  imports: [],
-  providers: [InicioController], // <-- cada vista tiene su propia instancia del controlador
+  imports: [RouterLink],
   templateUrl: './inicio.html',
   styleUrl: './inicio.css',
 })
-export class Inicio implements OnInit {
-  protected ctrl = inject(InicioController);
-
+export class Inicio {
   //letras del titulo en grafiti: cada una con su giro (grados) y su subida (em)
-  //para que no queden rectas como un texto normal. Es algo solo visual, por eso va en la vista y no en el controlador
+  //para que no queden rectas como un texto normal. Es algo solo visual, por eso va en la vista
   protected readonly letrasTitulo = [
     { letra: 'G', giro: -8, subida: 0.05 },
     { letra: 'A', giro: 6,  subida: -0.10 },
@@ -27,7 +24,9 @@ export class Inicio implements OnInit {
     { letra: 'Z', giro: -5, subida: 0.06 },
   ];
 
-  ngOnInit(): void {
-    this.ctrl.comprobarServidor();
-  }
+  //las dos mitades de la portada (si algun dia hay mas partes, se añaden aqui)
+  protected readonly mitades = [
+    { texto: 'HOMBRE', ruta: '/hombre', clase: 'mitad-hombre' },
+    { texto: 'MUJER',  ruta: '/mujer',  clase: 'mitad-mujer' },
+  ];
 }

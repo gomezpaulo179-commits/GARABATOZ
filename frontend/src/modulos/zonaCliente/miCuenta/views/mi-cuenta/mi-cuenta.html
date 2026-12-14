@@ -1,0 +1,18 @@
+<div class="container py-5" data-bs-theme="dark">
+    <h2 class="mb-4">Mi cuenta</h2>
+
+    @if (ctrl.cargando()) {
+        <div class="spinner-border text-light" role="status"></div>
+    } @else if (ctrl.error()) {
+        <div class="alert alert-danger">{{ ctrl.error() }}</div>
+    } @else if (ctrl.cliente(); as cliente) {
+        <!-- datos que llegan de nodejs por la ruta PRIVADA /api/cliente/perfil (con el token) -->
+        <div class="caja-datos">
+            <p><span class="etiqueta">Nombre:</span> {{ cliente.nombre }} {{ cliente.apellidos }}</p>
+            <p><span class="etiqueta">E-mail:</span> {{ cliente.cuenta.email }}</p>
+            <p><span class="etiqueta">Teléfono:</span> {{ cliente.cuenta.telefono || 'Sin teléfono' }}</p>
+            <p class="mb-0"><span class="etiqueta">Cliente desde:</span> {{ ctrl.fechaAlta() }}</p>
+        </div>
+        <p class="text-secondary mt-3">Las direcciones de envío y los pedidos llegarán en las próximas fases.</p>
+    }
+</div>

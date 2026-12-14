@@ -1,9 +1,26 @@
 <header class="cabecera">
     <div class="container d-flex justify-content-between align-items-center py-3">
-        <!-- izquierda: nombre de la marca, lleva al inicio -->
-        <a routerLink="/" class="marca">GARABATOZ</a>
+        <!-- izquierda: nombre de la marca (lleva a la portada) y las dos partes de la tienda.
+             routerLinkActive pone la clase "activo" al enlace de la pagina en la que estas -->
+        <div class="d-flex align-items-center gap-3 gap-sm-4">
+            <a routerLink="/" class="marca">GARABATOZ</a>
+            <a routerLink="/hombre" routerLinkActive="activo" class="enlace">Hombre</a>
+            <a routerLink="/mujer" routerLinkActive="activo" class="enlace">Mujer</a>
+        </div>
 
-        <!-- derecha: acceso a la cuenta -->
-        <a routerLink="/login" class="btn btn-outline-light btn-sm">Iniciar sesión</a>
+        <!-- derecha: depende de si ha iniciado sesion o no -->
+        @if (ctrl.haySesion()) {
+            <div class="d-flex align-items-center gap-3">
+                <a routerLink="/mi-cuenta" class="saludo">Hola, {{ ctrl.cliente()?.nombre }}</a>
+                <!-- en movil pequeño (d-sm-none) se enseña un texto mas corto para que quepa -->
+                <button type="button" class="btn btn-outline-light btn-sm text-nowrap" (click)="ctrl.cerrarSesion()">
+                    <span class="d-none d-sm-inline">Cerrar sesión</span><span class="d-sm-none">Salir</span>
+                </button>
+            </div>
+        } @else {
+            <button type="button" class="btn btn-outline-light btn-sm text-nowrap" (click)="ctrl.irALogin()">
+                <span class="d-none d-sm-inline">Iniciar sesión</span><span class="d-sm-none">Entrar</span>
+            </button>
+        }
     </div>
 </header>

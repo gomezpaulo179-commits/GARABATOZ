@@ -1215,3 +1215,723 @@ y enseñar el nombre en la cabecera es el paso 2.9.
 **Cómo probarlo tú:** con el backend (`npm run dev`) y el frontend (`npm start`) arrancados, pulsa "Iniciar sesión"
 en la cabecera, crea una cuenta y prueba los errores de la tabla. En Atlas verás el cliente nuevo.
 
+### 8.16 FASE 2 · Paso 9 – La sesión se mantiene: SesionService, guard y Mi cuenta (14/12/2026)
+
+**Qué:** ya se puede **estar dentro**. Al iniciar sesión, el token y los datos del cliente se guardan en el navegador;
+al recargar o volver otro día, sigues dentro hasta que el token caduque (1 día). La cabecera dice "Hola, Paulo"
+con un botón "Cerrar sesión", y hay una primera página privada, **Mi cuenta**, protegida por un *guard*.
+Con esto **termina la fase 2**.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `_shared_/services/SesionService.ts` | NUEVO. Guarda y recuerda la sesión (no hace peticiones) |
+| `_shared_/guards/sesionGuard.ts` | NUEVO. Portero de las páginas privadas |
+| `_shared_/controllers/CabeceraController.ts` | NUEVO. La cabecera sabe si hay sesión y la cierra |
+| `_shared_/views/cabecera/*` | Muestra "Hola, nombre" + "Cerrar sesión", o "Iniciar sesión" |
+| `_shared_/services/ApiService.ts` | Nuevo `obtenerPerfil()` y `_cabecerasConToken()` (añade el token) |
+| `zonaCliente/auth/controllers/LoginRegistroController.ts` | Al entrar, le pasa el token y el cliente a `SesionService` |
+| `zonaCliente/miCuenta/controllers/MiCuentaController.ts` | NUEVO. Pide el perfil a Node (ruta privada) |
+| `zonaCliente/miCuenta/views/mi-cuenta/*` | NUEVO. Página "Mi cuenta" con los datos del cliente |
+| `app/app.routes.ts` | Ruta `mi-cuenta` con `canActivate: [sesionGuard]` |
+
+**Cómo encaja todo:**
+```
+LOGIN       LoginRegistroController → ApiService.login() → Node
+                 └── SesionService.iniciarSesion(token, cliente) → signals + localStorage
+
+CABECERA    CabeceraController lee SesionService.haySesion() / cliente()  → "Hola, Paulo" | "Iniciar sesión"
+
+PÁGINA      /mi-cuenta → sesionGuard: ¿haySesion()?  no → /login?volver=/mi-cuenta
+PRIVADA                                           sí → MiCuentaController → ApiService.obtenerPerfil()
+                                                         con "Authorization: Bearer <token>" → Node verificarAccessToken
+```
+
+**1. `SesionService`: el que recuerda la sesión**
+
+> **Analogía:** es la pulsera del festival (paso 2.4) guardada en el bolsillo. Mientras la llevas, estás dentro;
+> al cerrar sesión la tiras. `localStorage` es el bolsillo: aunque cierres y abras el navegador, sigue ahí.
+
+- Guarda el token y el cliente en **signals** (para que la cabecera y las páginas se repinten solas) y en
+  **`localStorage`** (para que no se pierda al recargar).
+- **No hace peticiones HTTP**: eso sigue siendo solo cosa de `ApiService`. Este servicio solo guarda y recuerda.
+- Los signals se cambian solo desde dentro. Fuera se dan con **`.asReadonly()`**: el resto de la app los puede leer,
+  pero no cambiar. Así nadie "inicia sesión" sin pasar por `iniciarSesion()`.
+- `haySesion` es un `computed`: `true` si hay token.
+- **Al arrancar la app** mira si había una sesión guardada. Si el token ha caducado, la borra.
+  Para saberlo **lee** el campo `exp` del token (el contenido del JWT se puede leer, paso 2.4).
+  Ojo: esto es solo comodidad; **quien comprueba de verdad que el token es bueno es Node**.
+- `try/catch` alrededor de `localStorage`: en algunos navegadores (modo privado) no deja guardar, y así no se rompe nada.
+
+**2. `ApiService` añade el token**
+
+```ts
+private _cabecerasConToken(): HttpHeaders {
+    return new HttpHeaders({ Authorization: `Bearer ${this.sesionService.accessToken()}` });
+}
+```
+Los métodos de rutas privadas (de momento `obtenerPerfil()`) lo usan. Así el token se pone **en un solo sitio**,
+dentro del servicio único que pidió el profe.
+
+**3. `sesionGuard`: el portero de Angular**
+
+- Una función que Angular ejecuta **antes** de abrir una ruta que lo lleve (`canActivate: [sesionGuard]`).
+- Si hay sesión → `true` (pasa). Si no → manda a `/login?volver=/mi-cuenta`, y al entrar vuelve ahí (paso 2.8).
+- **Es comodidad, no seguridad.** El código de Angular está en el navegador y se puede saltar.
+  La seguridad de verdad está en Node: sin un token válido, `verificarAccessToken` no da ningún dato.
+  > **Analogía:** el guard es el cartel de "solo socios" en la puerta; el segurata de verdad es Node.
+- Se usará también en el carrito y en los pedidos.
+
+**4. La cabecera** ahora tiene controlador (`CabeceraController`), porque ya tiene estado y acciones:
+- Con sesión: "Hola, Paulo" (enlace a Mi cuenta) y "Cerrar sesión" (borra la sesión y vuelve al inicio).
+- Sin sesión: "Iniciar sesión", que lleva al login **recordando la página actual** para volver a ella.
+
+**5. Mi cuenta** (`/mi-cuenta`): primera página privada. Pide a Node `GET /api/cliente/perfil` (con el token) y
+enseña nombre, email, teléfono y fecha de alta. Si Node responde **401** (token no válido o caducado), cierra la
+sesión y manda al login. En la fase 5 se le añadirán las direcciones de envío.
+
+**Pruebas hechas** (navegador automático contra las rutas reales de Node, base de datos de prueba en memoria):
+
+| Prueba | Resultado |
+|---|---|
+| Entrar en `/mi-cuenta` sin sesión | El guard manda a `/login?volver=/mi-cuenta` |
+| Crear cuenta desde ahí | Vuelve a `/mi-cuenta` y enseña los datos (el token llega a Node); cabecera "Hola, Paulo" |
+| Recargar la página | Sigue dentro (sesión en `localStorage`) |
+| Cerrar sesión | Vuelve al inicio, cabecera "Iniciar sesión", `localStorage` vacío |
+| Token caducado guardado en el navegador | Al abrir la web se borra y no hay sesión |
+| Token falsificado (firmado con otra clave) | Node responde 401 → se cierra la sesión y va al login |
+| "Iniciar sesión" desde la cabecera en `/` | Va a `/login?volver=/` |
+| Login normal | Vuelve al inicio con "Hola, Paulo" |
+
+**Cómo probarlo tú:** con backend y frontend arrancados, entra en http://localhost:4200/mi-cuenta (te mandará al login),
+inicia sesión, recarga la página y prueba "Cerrar sesión". Para ver lo guardado: **F12 → Application → Local Storage →
+http://localhost:4200 → `garabatoz_sesion`**.
+
+### 8.17 FASE 3 · Paso 1 – Modelo del producto (14/12/2026)
+
+**Qué:** empieza la **fase 3 (la tienda)**. Igual que con el cliente (paso 2.1), primero se decide **qué forma tiene
+un producto** antes de guardar ninguno. Todavía no se usa en ningún sitio: lo usarán los pasos siguientes.
+
+**Archivos (NUEVOS):**
+
+| Archivo | Qué es |
+|---|---|
+| `backend/src/models/Producto.js` | Lista de secciones, `Producto.crear()` y `Producto.aPublico()` |
+| `frontend/src/modulos/zonaTienda/_shared_/models/IProducto.ts` | Las mismas formas para TypeScript: `IProducto`, `ITalla`, `ISeccion` |
+
+**Forma de un producto:**
+```
+producto
+├── nombre, descripcion
+├── precio        en CÉNTIMOS (4999 = 49,99 €)
+├── seccion       'camisetas' | 'sudaderas' | 'pantalones-anchos' | 'chandal' | 'gorras'
+├── tallas []     [{ talla: 'M', stock: 5 }, { talla: 'L', stock: 2 }]   (gorras: 'Unica')
+├── imagenes []   urls de las fotos (fase 7: Cloudinary)
+├── destacado     true = sale en la portada
+├── activo        false = retirado de la tienda
+└── fechaAlta     milisegundos
+```
+
+**Lo importante:**
+
+- **Las secciones están en una lista (`SECCIONES`) en el modelo de Node**, con un `id` (lo que se guarda y va en la URL,
+  sin espacios ni tildes: `pantalones-anchos`) y un `nombre` (lo que se enseña: "Pantalones anchos").
+  Así hay **un solo sitio** donde están las secciones; el frontend se las pedirá a Node.
+  `export const SECCIONES` → además de la clase (`export default`), el archivo exporta esta lista.
+- **El precio va en céntimos (número entero), no en euros con decimales.**
+  Los ordenadores guardan los decimales de forma aproximada: en JavaScript, `0.1 + 0.2` da `0.30000000000000004`.
+  Al sumar precios en el carrito saldrían céntimos raros. Con céntimos todo son enteros y las cuentas salen exactas.
+  Para enseñarlo se divide entre 100. Además, Stripe (fase 6) también trabaja en céntimos.
+  > **Analogía:** es como contar el dinero en monedas de céntimo en vez de en "trozos de euro": nunca te sobra medio céntimo.
+- **Cada talla lleva su stock**: así se sabrá qué tallas quedan y cuáles están agotadas.
+- **`activo` en vez de borrar:** si un producto se retira, no se borra de la base de datos, porque puede estar en
+  pedidos antiguos que tienen que seguir viéndose bien.
+- **`Producto.crear()` comprueba** que la sección existe y que el precio es un número entero mayor que 0;
+  si no, lanza un error (`throw new Error(...)`). Es la "ficha" que no deja rellenar casillas mal.
+- **`Producto.aPublico()`** convierte el `_id` de Mongo en un texto `id`, igual que con el cliente.
+- **En Angular**, `IProducto.ts` va en `zonaTienda/_shared_/models` porque lo usarán varias partes de la tienda
+  (catálogo, ficha de producto, carrito).
+
+**Pruebas hechas:**
+- `Producto.crear()` con datos buenos → documento correcto (nombre sin espacios sobrantes, `activo: true`, fecha de alta).
+- Sección `zapatos` → error "La seccion "zapatos" no existe".
+- Precio `19.99` (con decimales) → error: tiene que ir en céntimos (`1999`).
+- `aPublico()` → el `_id` sale como texto en `id`.
+- Los tipos de Angular (`IProducto`, `ISeccion`) compilan.
+
+### 8.18 FASE 3 · Paso 2 – Productos de prueba en Mongo (14/12/2026)
+
+**Qué:** un **script** que llena la colección `productos` de Atlas con 12 prendas de prueba, para tener algo que
+enseñar en la tienda. Todavía no se ven en la página (eso es el paso 3.5), pero ya estarán en la base de datos.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/datos/productosPrueba.js` | NUEVO. La lista de las 12 prendas |
+| `backend/scripts/cargarProductos.js` | NUEVO. El script que las guarda en Mongo |
+| `backend/src/services/DbService.js` | Métodos nuevos `insertMany()` y `deleteMany()` |
+| `backend/package.json` | Script nuevo `"cargar-productos"` |
+
+**Las prendas de prueba:**
+
+| Sección | Prendas | Destacada (portada) |
+|---|---|---|
+| Camisetas | Camiseta Tag Negra, Camiseta Spray Blanca, Camiseta Throw-Up | Camiseta Tag Negra |
+| Sudaderas | Sudadera Muro Gris, Sudadera Bomb Negra, Sudadera Crewneck Roja | Sudadera Muro Gris |
+| Pantalones anchos | Baggy Denim Azul, Cargo Ancho Negro | Baggy Denim Azul |
+| Chándal | Chaqueta Chándal Retro, Pantalón Chándal Retro | |
+| Gorras | Gorra Snapback Tag, Gorra Trucker Spray | Gorra Snapback Tag |
+
+Algunas tallas tienen stock 0 a propósito (por ejemplo, la Gorra Trucker Spray está agotada), para probar
+más adelante cómo se ven las tallas agotadas. Las fotos llegarán en la fase 7.
+
+**Cómo se usa** (desde la carpeta `backend`, con el `.env` configurado):
+```
+npm run cargar-productos                  carga las 12 prendas si la colección está vacía
+npm run cargar-productos -- --reiniciar   borra los productos que haya y los vuelve a cargar
+```
+- El `--` sirve para que npm le pase `--reiniciar` al script en vez de quedárselo él.
+- Si ya hay productos y no pones `--reiniciar`, **no hace nada**: así no se duplican si lo lanzas dos veces.
+
+**Qué es un script:** un programa que se ejecuta **una vez, a mano**, para hacer una tarea. No forma parte del
+servidor: el servidor (`npm run dev`) no lo ejecuta nunca.
+> **Analogía:** el servidor es la tienda abierta al público; el script es el camión que trae la ropa antes de abrir.
+
+**Lo importante del script:**
+
+- **Usa las mismas piezas que el servidor:** `config.js` (lee el `.env`), `DbService` (conecta con Atlas) y el modelo
+  `Producto`. No repite código.
+- **Cada prenda pasa por `Producto.crear()`** antes de guardarla. Si alguna estuviera mal escrita (una sección que no
+  existe, un precio con decimales), salta el error **antes** de guardar nada.
+- **`insertMany()`** guarda todas las prendas de una vez, en vez de una petición por prenda.
+- **La lógica está en una función `cargarProductos(dbService, reiniciar)`** que recibe el `dbService` desde fuera
+  (inyección de dependencias, como los controladores). Así se ha podido probar con una base de datos falsa, sin Atlas.
+- **`if (import.meta.main)`**: la parte que conecta con Atlas solo se ejecuta cuando lanzas el archivo con `node`,
+  no cuando otro archivo lo importa (como en la prueba).
+- **`try / catch / finally`**: si algo falla se enseña el error, y en cualquier caso (`finally`) se cierra la conexión
+  con Atlas. Aquí por fin se usa `desconectar()` de `DbService`.
+- **`process.exitCode = 1`**: si falla, el script termina con código de error (0 = bien, otro número = mal).
+
+**Pruebas hechas** (con una base de datos falsa en memoria):
+
+| Prueba | Resultado |
+|---|---|
+| Primera vez | Cargados 12 productos (3 camisetas, 3 sudaderas, 2 pantalones, 2 chándal, 2 gorras; 4 destacados) |
+| Segunda vez | Ya hay 12 productos. No se carga nada |
+| Con `--reiniciar` | Borrados 12 → cargados 12 |
+| Lanzado sin poder conectar con la base de datos | "error al cargar los productos: ..." y termina con código 1 |
+
+**Cómo probarlo tú:** en `backend`, `npm run cargar-productos`. Tiene que decir *Cargados 12 productos*.
+En Atlas: **Browse Collections → garabatoz → productos** y verás las 12 prendas.
+
+### 8.19 FASE 3 · Paso 3 – Endpoint para listar los productos (14/12/2026)
+
+**Qué:** Node ya responde con la lista de productos en `GET /api/productos`. Es una ruta **pública**: no hace falta
+haber iniciado sesión para ver la ropa (como decidimos: primero se mira, la cuenta se pide al añadir al carrito).
+Todavía no se ve en la página: Angular la usará en el paso 3.5.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/controllers/ProductoController.js` | NUEVO. Método `listar()` |
+| `backend/src/routes/productoRoutes.js` | NUEVO. `router.get('/', productoController.listar())` |
+| `backend/server.js` | 4 líneas: importar, crear `productoController`, montar `/api/productos` |
+
+**Recorrido:**
+```
+GET /api/productos          (sin token: ruta pública)
+   │
+productoRoutes.js → productoController.listar()
+   │
+dbService.find('productos', { activo: true }, { sort: { fechaAlta: -1, nombre: 1 } })
+   │
+cada producto → Producto.aPublico()   (_id → id en texto)
+   │
+200 { ok: true, productos: [ ... ] }
+```
+
+**Lo importante:**
+
+- **Mismo patrón que los demás:** ruta → controlador → `DbService`, y el método `listar()` devuelve la función `(req, res)`.
+- **Es pública porque no lleva `AuthController.verificarAccessToken()` delante** en la ruta (compárala con
+  `/api/cliente/perfil` del paso 2.5).
+- **Solo los `activo: true`:** los productos retirados no se enseñan (siguen en la base de datos por los pedidos antiguos).
+- **`sort: { fechaAlta: -1, nombre: 1 }`** → ordena por fecha de alta de más nueva a más antigua (`-1` = descendente)
+  y, si dos tienen la misma fecha, por nombre de la A a la Z (`1` = ascendente). Lo hace Mongo, no Node.
+- **Cada producto pasa por `Producto.aPublico()`** antes de salir, igual que el cliente: nunca se manda el documento
+  de Mongo tal cual.
+
+**Pruebas hechas** (base de datos falsa en memoria, con las 12 prendas de prueba y una marcada como retirada):
+
+| Prueba | Resultado |
+|---|---|
+| `GET /api/productos` | 200, 11 productos (el retirado no sale), cada uno con `id` en texto y sin `_id` |
+| Consulta que llega a Mongo | filtro `{ activo: true }` y orden `{ fechaAlta: -1, nombre: 1 }` |
+| Mongo caído | 500 "Error en el servidor al obtener los productos" |
+
+**Cómo probarlo tú:**
+1. Antes, `npm run cargar-productos` en `backend` (paso 3.2), si no lo has hecho.
+2. Con `npm run dev` arrancado, en Thunder Client: **GET** `http://localhost:3000/api/productos` (sin token, sin body).
+3. Debe responder 200 con las 12 prendas.
+   También puedes abrir esa dirección directamente en el navegador: al ser GET y pública, se ve el JSON.
+
+### 8.20 FASE 3 · Paso 4 – Productos por sección y lista de secciones (14/12/2026)
+
+**Qué:** dos rutas públicas nuevas en Node:
+- `GET /api/productos/seccion/:idSeccion` → solo los productos de una sección (por ejemplo, solo las sudaderas).
+- `GET /api/productos/secciones` → la lista de secciones, para el menú del paso 3.6.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/controllers/ProductoController.js` | Métodos nuevos `listarSecciones()`, `listarPorSeccion()` y `_buscarActivos()` |
+| `backend/src/routes/productoRoutes.js` | Las dos rutas nuevas |
+
+**Las tres rutas de productos:**
+
+| Ruta | Respuesta |
+|---|---|
+| `GET /api/productos` | 200 `{ ok, productos }` (todos los activos) |
+| `GET /api/productos/secciones` | 200 `{ ok, secciones: [{ id, nombre }] }` |
+| `GET /api/productos/seccion/sudaderas` | 200 `{ ok, seccion: { id, nombre }, productos }` |
+| `GET /api/productos/seccion/zapatos` | 404 `{ ok: false, mensaje: 'La seccion no existe' }` |
+
+**Lo importante:**
+
+- **Parámetros de ruta (`:idSeccion`)**: en `router.get('/seccion/:idSeccion', ...)`, lo que va después de `/seccion/`
+  en la URL llega en **`req.params.idSeccion`**. Así, `/api/productos/seccion/gorras` → `req.params.idSeccion = 'gorras'`.
+  > **Analogía:** es como una dirección postal con un hueco: "calle Sección, número ___". El número cambia, la calle no.
+- **Si la sección no existe → 404 Not Found** (como cuando escribiste mal la URL del login en el paso 2.4).
+  Se comprueba contra la lista `SECCIONES` del modelo **antes** de preguntar a Mongo.
+- **La respuesta incluye también la sección** (`{ id, nombre }`): así Angular puede poner de título "Pantalones anchos"
+  sin tener que buscarlo él.
+- **`listarSecciones()` devuelve la lista `SECCIONES` del modelo.** Las secciones siguen escritas en **un solo sitio**
+  (`Producto.js`); Angular se las pide a Node en vez de tener su propia copia. No necesita `async` ni `try/catch`
+  porque no consulta Mongo.
+- **`_buscarActivos(filtro)`**: la consulta a Mongo (solo activos + orden) está escrita **una vez** y la usan
+  `listar()` (sin filtro) y `listarPorSeccion()` (con `{ seccion }`).
+  `{ ...filtro, activo: true }` → copia el filtro que llegue y le añade `activo: true`.
+
+**Pruebas hechas** (base de datos falsa con las 12 prendas; la Sudadera Bomb Negra marcada como retirada):
+
+| Prueba | Resultado |
+|---|---|
+| `/api/productos` | 200, 11 productos |
+| `/api/productos/secciones` | 200, camisetas, sudaderas, pantalones-anchos, chandal, gorras |
+| `/api/productos/seccion/sudaderas` | 200, "Sudaderas": Sudadera Muro Gris y Sudadera Crewneck Roja (la retirada no sale) |
+| `/api/productos/seccion/pantalones-anchos` | 200, "Pantalones anchos": 2 productos |
+| `/api/productos/seccion/zapatos` | 404 La seccion no existe |
+
+**Cómo probarlo tú** (con `npm run dev` arrancado), en el navegador:
+- http://localhost:3000/api/productos/secciones
+- http://localhost:3000/api/productos/seccion/sudaderas
+- http://localhost:3000/api/productos/seccion/zapatos → 404
+
+### 8.21 FASE 3 · Paso 5 – Vista del catálogo: la ropa ya se ve (14/12/2026)
+
+**Qué:** página nueva **`/tienda`** con todas las prendas en tarjetas (foto, nombre y precio), y "Agotado" en las que
+no tienen ninguna talla con stock. Se llega desde el botón **"Ver la tienda"** del inicio y desde el enlace
+**"Tienda"** de la cabecera. Como aún no hay fotos (fase 7), cada tarjeta enseña un hueco con "GZ" en letra grafiti.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `zonaTienda/_shared_/models/IProducto.ts` | Nuevo `IRespuestaProductos` (respuesta de `GET /api/productos`) |
+| `_shared_/services/ApiService.ts` | Nuevo bloque TIENDA con `obtenerProductos()` |
+| `_shared_/pipes/euros.pipe.ts` | NUEVO. Pipe `euros`: 4999 → "49,99 €" |
+| `zonaTienda/catalogo/controllers/CatalogoController.ts` | NUEVO. Carga los productos y sabe si uno está agotado |
+| `zonaTienda/catalogo/views/catalogo/*` | NUEVO. La rejilla de tarjetas |
+| `app/app.routes.ts` | Ruta `tienda` |
+| `zonaTienda/inicio/views/inicio/*` | Botón "Ver la tienda" en lugar de "portal en construcción" |
+| `_shared_/views/cabecera/*` | Enlace "Tienda" junto a la marca |
+
+**Recorrido:**
+```
+/tienda → Catalogo (ngOnInit) → CatalogoController.cargarProductos()
+        → ApiService.obtenerProductos() ======> GET /api/productos (paso 3.3)
+        → productos.set(...) → la vista pinta una tarjeta por producto con @for
+```
+
+**Lo importante:**
+
+- **Mismo MVC de siempre:** vista → `CatalogoController` → `ApiService` → Node. La ruta es pública, así que
+  `obtenerProductos()` **no** lleva el token.
+- **Pipe `euros`**: un *pipe* es un "filtro" para las plantillas. Se escribe `{{ producto.precio | euros }}` y
+  convierte los céntimos al texto que se ve: `4999` → `49,99 €`.
+  - Usa `Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })`: el propio navegador sabe escribir
+    euros "a la española" (coma decimal y € detrás).
+  - Va en `_shared_/pipes` porque se usará también en la ficha, el carrito y los pedidos: el formato, en un solo sitio.
+  > **Analogía:** el precio se guarda en "monedas de céntimo" (paso 3.1) y el pipe es el cajero que lo cuenta en euros
+  > para enseñártelo.
+- **Agotado:** `agotado(producto)` devuelve `true` si **ninguna** talla tiene stock:
+  `!producto.tallas.some(t => t.stock > 0)`. `.some()` = "¿hay al menos una que cumpla esto?".
+  La tarjeta lleva entonces la clase `agotada` (`[class.agotada]="..."`), que la pone más apagada, y la etiqueta "Agotado".
+- **Rejilla de Bootstrap** (`row` + `col-6 col-md-4 col-lg-3`): 2 tarjetas por fila en móvil, 3 en tablet y 4 en
+  ordenador. Es justo el uso de Bootstrap que decidimos: solo estructura.
+- **La foto siempre es cuadrada** (`aspect-ratio: 1 / 1`), tenga imagen o no; así las tarjetas quedan iguales.
+  Si el producto tiene fotos, se enseña la primera (`producto.imagenes[0]`).
+- **Cuatro estados en la vista:** cargando (spinner), error (rojo), sin productos ("Todavía no hay productos"),
+  o la rejilla. Así nunca se queda una página en blanco sin explicación.
+
+**Pruebas hechas** (navegador automático contra las rutas reales de productos, con las 12 prendas de prueba):
+- El botón "Ver la tienda" del inicio y el enlace "Tienda" de la cabecera llevan a `/tienda`.
+- Se ven 12 tarjetas, con precios como "24,99 €", "54,99 €".
+- La Gorra Trucker Spray (todas las tallas con stock 0) sale como **Agotado**.
+- En pantalla de móvil, 2 tarjetas por fila. Ningún error en la consola.
+
+**Cómo probarlo tú:** con backend y frontend arrancados (y los productos cargados con `npm run cargar-productos`),
+abre http://localhost:4200 y pulsa "Ver la tienda".
+
+### 8.22 Cambio de diseño: portada dividida en HOMBRE y MUJER (14/12/2026)
+
+> **Aviso:** desde el apartado 8.25 ya **no hay ropa unisex**: cada prenda es de hombre o de mujer.
+
+**Qué:** se decide cambiar la portada. En vez de un botón "Ver la tienda", la pantalla se dividirá en dos mitades,
+**HOMBRE** y **MUJER** (como en Bershka); al pulsar una se verá toda la ropa de ese género, con el menú de secciones.
+Todavía no hay código nuevo: solo se reorganiza el plan.
+
+**Decisiones de Paulo:**
+- La marca vende para **hombre y mujer, y también ropa unisex**, que saldrá en las dos partes.
+- El **título GARABATOZ en grafiti** va grande **encima de las dos mitades**.
+- Se **quita de la portada el aviso verde del servidor** (es una prueba técnica, no algo para el cliente).
+- Mientras no haya fotos, cada mitad será negra con "HOMBRE" / "MUJER" en grafiti.
+
+**Por qué hace falta tocar cosas ya hechas:** hasta ahora los productos solo tenían sección. Para separar hombre y mujer,
+cada producto necesita un campo nuevo, `genero` (`hombre`, `mujer` o `unisex`). Eso afecta al modelo, a los productos de prueba,
+a los endpoints y a las rutas de Angular.
+
+**Cómo queda la fase 3 en `PLAN.md`** (pasa de 7 a 10 pasos):
+
+| Paso | Qué |
+|---|---|
+| 3.1 – 3.5 | Hechos (modelo, productos de prueba, endpoints, catálogo `/tienda`) |
+| 3.6 | Añadir el género al modelo y a los productos de prueba |
+| 3.7 | Endpoints por género (y género + sección); las unisex salen en los dos |
+| 3.8 | Portada dividida HOMBRE / MUJER, con el título grafiti encima |
+| 3.9 | Tienda de cada género (`/hombre`, `/mujer`) con el menú de secciones |
+| 3.10 | Ficha de producto con talla |
+
+La página `/tienda` del paso 3.5 no se tira: su vista y su controlador se reutilizarán para la tienda de cada género en el paso 3.9.
+
+### 8.23 FASE 3 · Paso 6 – Género en los productos: hombre, mujer o unisex (14/12/2026)
+
+> **Aviso:** desde el apartado 8.25 ya **no hay ropa unisex**: cada prenda es de hombre o de mujer.
+
+**Qué:** cada producto tiene ahora un campo **`genero`**: `'hombre'`, `'mujer'` o `'unisex'`. Es lo que necesita la portada
+dividida (paso 3.8). Además, los productos de prueba pasan de 12 a **17**: se añaden 5 prendas de mujer.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/models/Producto.js` | Nueva lista `GENEROS`; `crear()` pide y comprueba el `genero` |
+| `backend/src/datos/productosPrueba.js` | Cada prenda lleva su género; 5 prendas nuevas de mujer |
+| `frontend/.../zonaTienda/_shared_/models/IProducto.ts` | Nuevo tipo `Genero` y campo `genero` en `IProducto` |
+
+**Los 17 productos por género:**
+
+| Género | Cuántos | Cuáles |
+|---|---|---|
+| Unisex | 7 | Camiseta Tag Negra, Camiseta Spray Blanca, Sudadera Muro Gris, Sudadera Crewneck Roja, Cargo Ancho Negro y las 2 gorras |
+| Hombre | 5 | Camiseta Throw-Up, Sudadera Bomb Negra, Baggy Denim Azul, Chaqueta y Pantalón Chándal Retro |
+| Mujer | 5 (nuevas) | Top Crop Tag, Sudadera Crop Spray, Baggy Denim Celeste, Chaqueta y Pantalón Chándal Terciopelo |
+
+Como las unisex salen en las dos partes, **HOMBRE enseñará 12 prendas y MUJER otras 12**.
+Las prendas de mujer usan tallas **XS, S, M, L**, y las de hombre/unisex **S, M, L, XL**.
+
+**Lo importante:**
+
+- **`GENEROS` es una lista en el modelo**, como `SECCIONES`: los géneros válidos están escritos en un solo sitio.
+- **`Producto.crear()` comprueba el género** con `GENEROS.includes(genero)`: si falta o es otra cosa, lanza un error
+  (igual que con la sección y el precio). Así el script de carga no deja guardar una prenda sin género.
+- **Unisex es un tercer valor, no "hombre y mujer a la vez".** Se guarda una sola vez y es el endpoint (paso 3.7) el que
+  la enseña en las dos partes. Así no hay prendas repetidas en la base de datos.
+- **En Angular**, `export type Genero = 'hombre' | 'mujer' | 'unisex';` es un **tipo con valores fijos**: si alguien
+  escribe `genero: 'niño'`, TypeScript avisa.
+- En los datos de prueba hay tres "ayudantes" para las tallas (`TALLAS_HOMBRE`, `TALLAS_MUJER`, `TALLA_UNICA`): reciben
+  el stock de cada talla y montan la lista, para no repetir `{ talla, stock }` en cada prenda.
+
+**Pruebas hechas:**
+- Script de carga con base de datos falsa → 17 productos: 7 unisex, 5 hombre, 5 mujer (12 se verán en HOMBRE y 12 en MUJER).
+- `Producto.crear()` sin género o con `'niño'` → error "El genero ... no es valido (hombre, mujer o unisex)".
+- El frontend compila con el campo nuevo.
+
+**Te toca a ti (importante):** los productos que tienes ahora en Atlas **no llevan género**. Hay que volver a cargarlos,
+desde `backend`:
+```
+npm run cargar-productos -- --reiniciar
+```
+Tiene que decir *borrados 12 productos* y *Cargados 17 productos*.
+
+### 8.24 FASE 3 · Paso 7 – Endpoints por género (14/12/2026)
+
+> **Aviso:** desde el apartado 8.25 ya **no hay ropa unisex**: cada prenda es de hombre o de mujer.
+
+**Qué:** dos rutas públicas nuevas para las dos partes de la tienda. Cada una devuelve las prendas de ese género
+**más las unisex**:
+- `GET /api/productos/genero/hombre` (o `mujer`) → toda la ropa de esa parte.
+- `GET /api/productos/genero/mujer/seccion/chandal` → solo una sección dentro de esa parte.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/controllers/ProductoController.js` | Lista `GENEROS_TIENDA` y método nuevo `listarPorGenero()` |
+| `backend/src/routes/productoRoutes.js` | Las dos rutas nuevas, que usan el mismo método |
+
+**Respuestas:**
+
+| Ruta | Respuesta |
+|---|---|
+| `/api/productos/genero/hombre` | 200 `{ ok, genero: 'hombre', seccion: null, productos }` |
+| `/api/productos/genero/mujer/seccion/chandal` | 200 `{ ok, genero: 'mujer', seccion: { id, nombre }, productos }` |
+| `/api/productos/genero/unisex` | 404 Esa parte de la tienda no existe |
+| `/api/productos/genero/mujer/seccion/zapatos` | 404 La seccion no existe |
+
+**Lo importante:**
+
+- **El operador `$in` de Mongo**: `{ genero: { $in: ['hombre', 'unisex'] } }` significa "que el género sea
+  **cualquiera** de estos". Así, con una sola consulta, salen las de hombre y las unisex.
+  > **Analogía:** es como decirle al dependiente "tráeme lo que haya en el perchero de chico **o** en el de unisex".
+- **Unisex no tiene página propia** (`GENEROS_TIENDA = ['hombre', 'mujer']`): sus prendas salen en las dos partes,
+  y pedir `/genero/unisex` da 404. Es lo que decidiste para la portada.
+- **Dos rutas, un solo método.** Express pone en `req.params` los huecos de la URL que haya: en la primera ruta solo
+  llega `genero`; en la segunda, `genero` e `idSeccion`. El método mira si llegó `idSeccion` (`!== undefined`) y, si
+  es así, añade la sección al filtro. Así la lógica está escrita una vez.
+- **Se reutiliza `_buscarActivos()`** (paso 3.4): el filtro se monta aquí y ese método le añade "solo activos" y el orden.
+- **La respuesta incluye `genero` y `seccion`**: Angular podrá poner el título ("Hombre · Sudaderas") sin calcularlo.
+- **Las rutas anteriores siguen igual** (`/api/productos`, `/secciones`, `/seccion/:idSeccion`).
+
+**Pruebas hechas** (base de datos falsa con los 17 productos de prueba):
+
+| Prueba | Resultado |
+|---|---|
+| `/genero/hombre` | 200, 12 prendas: 5 de hombre + 7 unisex; filtro enviado a Mongo `{ genero: { $in: ['hombre','unisex'] }, activo: true }` |
+| `/genero/mujer` | 200, 12 prendas: 5 de mujer + 7 unisex |
+| `/genero/mujer/seccion/chandal` | 200, "Chándal": Chaqueta y Pantalón Chándal Terciopelo (no salen los de hombre) |
+| `/genero/hombre/seccion/gorras` | 200, las 2 gorras (unisex) |
+| `/genero/unisex` | 404 Esa parte de la tienda no existe |
+| `/genero/mujer/seccion/zapatos` | 404 La seccion no existe |
+| `/api/productos` | Sigue devolviendo los 17 |
+
+**Cómo probarlo tú** (con `npm run dev` y los productos recargados con `--reiniciar`), en el navegador:
+- http://localhost:3000/api/productos/genero/hombre
+- http://localhost:3000/api/productos/genero/mujer/seccion/chandal
+
+### 8.25 Cambio: sin ropa unisex (14/12/2026)
+
+**Qué:** Paulo decide que **no haya ropa unisex**. Cada prenda es de **hombre** o de **mujer** y sale solo en su parte
+de la tienda. Esto cambia lo hecho en los pasos 3.6 y 3.7.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/models/Producto.js` | `GENEROS = ['hombre', 'mujer']`; "unisex" ya da error |
+| `backend/src/datos/productosPrueba.js` | Las 7 prendas unisex pasan a hombre o a mujer |
+| `backend/src/controllers/ProductoController.js` | `listarPorGenero()` filtra solo por ese género (sin `$in`) y usa `GENEROS` del modelo |
+| `frontend/.../IProducto.ts` | `type Genero = 'hombre' \| 'mujer'` |
+
+**Reparto de las prendas que eran unisex:**
+
+| Prenda | Pasa a |
+|---|---|
+| Camiseta Tag Negra | Hombre |
+| Camiseta Spray Blanca | Mujer (tallas XS–L) |
+| Sudadera Muro Gris | Hombre |
+| Sudadera Crewneck Roja | Mujer (tallas XS–L) |
+| Cargo Ancho Negro | Hombre |
+| Gorra Snapback Tag | Hombre |
+| Gorra Trucker Spray | Mujer |
+
+Quedan **9 prendas de hombre y 8 de mujer**, y las dos partes tienen todas las secciones (gorras incluidas).
+
+**Qué cambia en el código:**
+- **El filtro es más sencillo:** antes era `{ genero: { $in: ['hombre', 'unisex'] } }` ("cualquiera de estos");
+  ahora basta con `{ genero: 'hombre' }`. El operador `$in` ya no hace falta.
+- **Ya no existe la lista `GENEROS_TIENDA`** del controlador: como todos los géneros tienen página propia,
+  se usa directamente `GENEROS` del modelo. Así los géneros están escritos en **un solo sitio**.
+- **`Producto.crear()` con `genero: 'unisex'`** → error "El genero "unisex" no es valido (hombre o mujer)".
+
+**Pruebas hechas:**
+- Carga de prueba → 17 productos: 9 hombre, 8 mujer; las de mujer con tallas XS–L.
+- `/genero/hombre` → 9, todas de hombre; filtro enviado a Mongo `{ genero: 'hombre', activo: true }`.
+- `/genero/mujer` → 8, todas de mujer.
+- `/genero/hombre/seccion/gorras` → Gorra Snapback Tag; `/genero/mujer/seccion/gorras` → Gorra Trucker Spray.
+- `/genero/unisex` → 404. El frontend compila.
+
+**Te toca a ti:** volver a cargar los productos (en `backend`):
+```
+npm run cargar-productos -- --reiniciar
+```
+
+### 8.26 FASE 3 · Paso 8 – Portada dividida en HOMBRE y MUJER (14/12/2026)
+
+**Qué:** la portada cambia por completo:
+- **Fuera** el botón "Ver la tienda" y el aviso verde del servidor.
+- **Dentro** el título GARABATOZ en grafiti arriba y, debajo, la pantalla **dividida en dos mitades: HOMBRE y MUJER**.
+  Al pasar el ratón, la mitad se ilumina y el texto crece. En el móvil, una mitad encima de la otra.
+- Al pulsar una mitad se va a **`/hombre`** o **`/mujer`**: la tienda de ese género (9 y 8 prendas).
+- En la cabecera, el enlace "Tienda" pasa a ser **"Hombre"** y **"Mujer"**; el de la página en la que estás sale subrayado.
+
+Para que las mitades no llevaran a una página vacía, en este paso la tienda ya filtra por género.
+El menú de secciones (camisetas, sudaderas...) es el paso 3.9.
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `zonaTienda/inicio/views/inicio/*` | Portada nueva: título + dos mitades. Ya no tiene controlador |
+| `zonaTienda/inicio/controllers/InicioController.ts` | **BORRADO** (comprobaba el servidor; ya no hace falta) |
+| `_shared_/models/IEstado.ts` | **BORRADO** (solo lo usaba lo anterior) |
+| `_shared_/services/ApiService.ts` | Fuera `comprobarEstado()` y `obtenerProductos()`; nuevo `obtenerProductosDeGenero(genero, idSeccion?)` |
+| `zonaTienda/_shared_/models/IProducto.ts` | Fuera `IRespuestaProductos`; nuevo `IRespuestaGenero` |
+| `zonaTienda/catalogo/controllers/CatalogoController.ts` | Lee el género de la ruta y pide los productos de ese género |
+| `zonaTienda/catalogo/views/catalogo/*` | Título "Hombre"/"Mujer"; llama a `ctrl.iniciar()` |
+| `app/app.routes.ts` | Fuera `/tienda`; nuevas `/hombre` y `/mujer` |
+| `_shared_/views/cabecera/*` | Enlaces "Hombre" y "Mujer" con `routerLinkActive`; textos cortos en móvil |
+
+**Cómo funciona:**
+
+1. **La portada no tiene controlador.** Solo enseña el título y dos enlaces: no pide nada a Node ni tiene estado.
+   Las dos mitades están en una lista (`mitades`) y se pintan con `@for`, igual que las letras del título.
+
+2. **Las mitades** son enlaces (`<a [routerLink]="mitad.ruta">`) dentro de una caja con `display: flex`:
+   - `flex: 1` en cada mitad → las dos miden lo mismo y ocupan todo el ancho.
+   - La portada mide la pantalla entera menos la cabecera: `min-height: calc(100vh - 4.5rem)`.
+     (`100vh` = el 100 % del alto de la ventana.)
+   - `@media (max-width: 767.98px)` → en pantallas de menos de 768 px, `flex-direction: column`: una encima de otra.
+   - `:hover` (ratón encima) y `:focus-visible` (llegar con el tabulador) → fondo más claro, borde blanco y texto un poco
+     más grande (`scale(1.08)`), con una transición de 0,3 s.
+   - **Fotos:** en `inicio.css` hay un comentario con las dos líneas que habrá que añadir cuando tengas fotos de la marca
+     (`background-image` en `.mitad-hombre` y `.mitad-mujer`).
+   > **Analogía:** la portada es la entrada de la tienda con dos puertas. Cada puerta lleva a su planta.
+
+3. **Una sola vista de catálogo para los dos géneros.** En `app.routes.ts`, las dos rutas usan el mismo componente,
+   y cada una lleva un dato distinto:
+   ```ts
+   { path: 'hombre', component: Catalogo, data: { genero: 'hombre' } },
+   { path: 'mujer',  component: Catalogo, data: { genero: 'mujer' } },
+   ```
+   El controlador lee ese dato con `ActivatedRoute` (`this.rutaActual.data.subscribe(...)`) y pide a Node
+   `GET /api/productos/genero/hombre` (paso 3.7). Se **suscribe** a los datos de la ruta en vez de leerlos una vez,
+   para enterarse si cambian.
+
+4. **`obtenerProductosDeGenero(genero, idSeccion?)`** en `ApiService`: el `?` hace que la sección sea **opcional**.
+   Sin sección pide todo el género; con sección (paso 3.9) pide solo esa sección.
+
+5. **Limpieza:** como la portada ya no comprueba el servidor, `InicioController`, `IEstado` y `comprobarEstado()` no los
+   usaba nadie, y se quitan (decisión de proyecto limpio). `obtenerProductos()` y `/tienda` tampoco.
+   En Node, `/api/estado` y `/api/productos` **siguen existiendo** (sirven para comprobar el servidor y la API a mano).
+
+6. **Cabecera:** `routerLinkActive="activo"` añade la clase `activo` al enlace de la página en la que estás
+   (sale subrayado). En móviles pequeños los botones dicen "Entrar" y "Salir" en vez de "Iniciar sesión" y
+   "Cerrar sesión" (`d-none d-sm-inline` / `d-sm-none` de Bootstrap: esconder o enseñar según el ancho), para que todo
+   quepa en una línea.
+
+**Pruebas hechas** (navegador automático contra las rutas reales de productos, con los 17 productos de prueba):
+- La portada ya no tiene el aviso del servidor ni el botón "Ver la tienda".
+- Pulsar HOMBRE → `/hombre`, título "Hombre", 9 tarjetas.
+- "Mujer" de la cabecera → `/mujer`, título "Mujer", 8 tarjetas (Gorra Trucker Spray, Chándal Terciopelo...); el enlace sale como activo.
+- `/tienda` ya no existe → vuelve a la portada.
+- En móvil (360 px): mitades una encima de otra y la cabecera cabe en una línea ("Entrar"). Sin errores en la consola.
+
+**Te toca a ti:**
+1. **Borrar dos archivos** que ya no se usan:
+   - `frontend/src/modulos/zonaTienda/inicio/controllers/InicioController.ts` (y la carpeta `controllers`, que se queda vacía)
+   - `frontend/src/modulos/_shared_/models/IEstado.ts`
+2. Recargar http://localhost:4200 y probar las dos mitades.
+
+### 8.27 FASE 3 · Paso 9 – Menú de secciones a la izquierda (14/12/2026)
+
+**Qué:** dentro de la tienda de cada género ya se puede elegir sección:
+- Arriba a la izquierda hay un botón **"Secciones"** (con el icono de tres rayas). Al pulsarlo sale un **panel desde la izquierda**
+  con: *Ver todo, Camisetas, Sudaderas, Pantalones anchos, Chándal, Gorras*. La sección en la que estás sale blanca con una raya.
+- Al elegir una, el panel se cierra y la dirección cambia: **`/hombre/sudaderas`**, **`/mujer/gorras`**... `/hombre` sigue siendo "Ver todo".
+- Al lado del botón pone dónde estás: **"Hombre / Sudaderas"**.
+- `/hombre/zapatos` (sección que no existe) → "Esa sección no existe" y un botón **Ver todo**.
+- Sección sin prendas → "Todavía no hay prendas en esta sección".
+
+**Archivos:**
+
+| Archivo | Cambio |
+|---|---|
+| `backend/src/controllers/ProductoController.js` | Fuera `listarPorSeccion()` (ya no se usaba) |
+| `backend/src/routes/productoRoutes.js` | Fuera `GET /api/productos/seccion/:idSeccion` |
+| `_shared_/services/ApiService.ts` | Nuevo `obtenerSecciones()`, que **guarda** la lista (caché) |
+| `zonaTienda/_shared_/models/IProducto.ts` | Nueva interfaz `IRespuestaSecciones` |
+| `app/app.routes.ts` | Nuevas rutas `hombre/:seccion` y `mujer/:seccion` |
+| `zonaTienda/catalogo/controllers/CatalogoController.ts` | Lee la sección de la url y pide sus productos; nombre de la sección; caso "no existe" |
+| `zonaTienda/catalogo/views/catalogo/*` | Botón "Secciones", panel de la izquierda y estilos |
+
+**Cómo funciona:**
+
+1. **Las secciones solo están escritas en un sitio: `Producto.js` de Node** (`SECCIONES`).
+   Angular las pide a `GET /api/productos/secciones` y con eso pinta el menú. Si mañana añades "Chaquetas",
+   solo la añades en Node y el menú sale solo. En Angular no hay ninguna lista escrita a mano.
+
+2. **Caché en `ApiService`:** las secciones casi nunca cambian, así que no tiene sentido pedirlas cada vez.
+   ```ts
+   this.secciones$ ??= this.http.get(...).pipe(map(r => r.secciones), shareReplay(1));
+   return this.secciones$;
+   ```
+   - `??=` → "si todavía no tiene valor, dale este". La primera vez se crea la petición; las demás se reutiliza.
+   - `shareReplay(1)` → guarda la última respuesta y se la da a quien la pida después, **sin volver a llamar a Node**.
+   - Si la petición falla, no se queda guardado el fallo: la siguiente vez se vuelve a intentar.
+   > **Analogía:** es como apuntarte el horario del bus en el móvil. La primera vez lo miras en la parada;
+   > las demás veces miras tu nota, sin ir a la parada.
+
+   En la prueba se navegó por 6 secciones distintas y **las secciones solo se pidieron una vez por carga de página**.
+
+3. **Rutas:** `hombre` y `hombre/:seccion` usan la misma vista. `:seccion` es la parte de la url que cambia;
+   el controlador la lee con `paramMap`. El género sigue en `data` de la ruta.
+
+4. **El controlador escucha los cambios de sección con RxJS** (la librería de "flujos de datos" que usa Angular):
+   ```ts
+   this.rutaActual.paramMap.pipe(
+       map(parametros => parametros.get('seccion')),     // de los parametros, solo la seccion
+       tap(idSeccion => { ...preparar la pantalla... }),   // "de paso": spinner, quitar errores
+       switchMap(idSeccion => this.apiService.obtenerProductosDeGenero(genero, idSeccion).pipe(
+           map(r => r.productos),
+           catchError(err => { ...404 o error...; return of([]); })
+       )),
+       takeUntilDestroyed(this.destroyRef)
+   ).subscribe(productos => ...);
+   ```
+   - **`switchMap`** es la clave: si pulsas *Camisetas* y enseguida *Gorras*, **cancela** la petición de camisetas.
+     Sin esto, si camisetas tardara más, llegaría después y te enseñaría camisetas estando en gorras.
+     > **Analogía:** pides una hamburguesa y antes de que salga la cambias por nuggets. El cocinero tira la comanda
+     > vieja; no te trae las dos ni la equivocada.
+     Probado a propósito: camisetas tardando 600 ms y gorras 50 ms → se queda en Gorras.
+   - **`catchError` dentro del `switchMap`**: si una sección falla, se gestiona ahí y la escucha sigue viva para las siguientes.
+     Si Node responde **404**, se activa `seccionNoExiste`; si es otro error, se enseña el mensaje.
+   - **`takeUntilDestroyed`**: al salir de la página se deja de escuchar (no quedan escuchas sueltas gastando memoria).
+
+5. **Nombre de la sección (`nombreSeccion`)** es un `computed`: busca el id de la url en la lista de secciones
+   (`'pantalones-anchos'` → `'Pantalones anchos'`). Sin sección, pone "Ver todo".
+
+6. **El panel es el `offcanvas` de Bootstrap** (Bootstrap para la estructura, como decidimos). Ya trae hecho:
+   abrirse desde la izquierda, el fondo oscuro, cerrarse con **Esc**, con la **X** o pulsando fuera.
+   - `data-bs-toggle="offcanvas"` + `data-bs-target="#menuSecciones"` en el botón → lo abre.
+   - `data-bs-dismiss="offcanvas"` en cada enlace → al elegir sección, se cierra.
+   - `routerLinkActive="activo"` marca la sección actual. En "Ver todo" lleva `exact: true`
+     para que no salga marcado también en `/hombre/sudaderas` (porque esa dirección empieza por `/hombre`).
+   - El icono de tres rayas está hecho con 3 `<span>` y CSS, sin imágenes.
+
+7. **Limpieza en Node:** `GET /api/productos/seccion/:idSeccion` ya no lo usaba nadie: lo cubre
+   `GET /api/productos/genero/:genero/seccion/:idSeccion`. Se quita para no tener dos rutas que hacen casi lo mismo.
+
+**Pruebas hechas** (navegador automático, rutas reales de productos, 17 productos de prueba):
+- `/hombre` → "Hombre / Ver todo", 9 prendas; el menú tiene Ver todo + las 5 secciones, con "Ver todo" marcado.
+- Elegir Sudaderas → `/hombre/sudaderas`, 2 sudaderas, el panel se cierra sin dejar el fondo oscuro.
+- Volver a "Ver todo" → 9 prendas. `/mujer/pantalones-anchos` → "Baggy Denim Celeste".
+- `/hombre/zapatos` → "Esa sección no existe" y el botón Ver todo funciona. Esc cierra el panel.
+- Cambio rápido de sección → se queda la última. Móvil (390 px) bien. Sin errores de consola (salvo el 404 a propósito de "zapatos").
+
+**Te toca a ti:** recargar http://localhost:4200/hombre y probar el botón **Secciones**.
+

@@ -10,3 +10,40 @@
     text-decoration: none;
     letter-spacing: 0.05em;
 }
+
+/* "Hola, Paulo": enlace a Mi cuenta */
+.saludo {
+    color: #fff;
+    text-decoration: none;
+}
+.saludo:hover {
+    text-decoration: underline;
+}
+
+/* enlaces "Hombre" y "Mujer" */
+.enlace {
+    color: #ccc;
+    text-decoration: none;
+    font-weight: 600;
+}
+.enlace:hover,
+.enlace.activo {
+    color: #fff;
+}
+.enlace.activo {
+    text-decoration: underline;
+    text-underline-offset: 0.35rem;
+}
+
+/* movil pequeño: todo un poco mas pequeño para que quepa en una linea */
+@media (max-width: 575.98px) {
+    .marca {
+        font-size: 1.15rem;
+    }
+    .saludo {
+        font-size: 0.9rem;
+    }
+    .enlace {
+        font-size: 0.9rem;
+    }
+}

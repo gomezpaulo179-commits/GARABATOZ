@@ -104,6 +104,28 @@ Cada decisión indica quién la tomó:
 - **Campos del registro:** nombre, apellidos, email, contraseña, teléfono (opcional) y casilla de novedades.
   La casilla de privacidad es obligatoria pero no se guarda: sin marcarla no se puede registrar.
 
+### 2.3.2 Modelo `Producto` [Propuesta]
+- **Secciones** [Paulo]: camisetas, sudaderas, pantalones anchos, chándal y gorras (sin cadenas).
+  Están en una lista `SECCIONES` en el modelo de Node: un solo sitio; el frontend se las pide a Node.
+  Cada una tiene `id` sin espacios ni tildes (va en la URL) y `nombre` para enseñar.
+- **Precio en céntimos (entero):** evita los errores de los decimales al sumar (`0.1 + 0.2 = 0.30000000000000004`)
+  y es como trabaja Stripe. Se divide entre 100 solo para enseñarlo.
+- **Stock por talla:** para saber qué tallas están agotadas.
+- **`activo` en vez de borrar productos:** los pedidos antiguos los siguen necesitando.
+- **`crear()` valida sección, género y precio** y lanza un error si están mal.
+- **Género (`hombre` o `mujer`) en una lista `GENEROS`** [Paulo]: sin unisex. Las 7 prendas de prueba que eran unisex se
+  repartieron entre hombre y mujer (9 y 8) para que las dos partes tengan todas las secciones.
+- **Tallas de mujer XS–L y de hombre S–XL** en los datos de prueba.
+
+### 2.3.3 Productos de prueba con un script aparte [Técnica]
+- **Un script (`npm run cargar-productos`) y no un endpoint:** cargar datos de prueba es una tarea de una vez;
+  si fuera un endpoint, cualquiera podría llamarlo desde internet.
+- **No duplica:** si ya hay productos, no hace nada salvo que se le diga `--reiniciar`.
+- **Los datos en un archivo aparte (`src/datos/productosPrueba.js`)** y la lógica en el script: cambiar o añadir
+  prendas no obliga a tocar el código.
+- **Algunas tallas con stock 0 a propósito:** para probar cómo se ven las agotadas.
+- **Mientras no haya panel de administración**, esta es la forma de meter productos.
+
 ### 2.4 Configuración del cluster: Free (M0), AWS, París, sin datos de ejemplo [Propuesta]
 - **Free:** 0 €, de sobra para un proyecto de clase (512 MB).
 - **París:** una de las regiones más cercanas a España → menos tiempo de respuesta.
@@ -193,6 +215,17 @@ Cada decisión indica quién la tomó:
 - **Ruta de prueba `GET /api/cliente/perfil` en un `ClienteController` nuevo:** las rutas del cliente (perfil, direcciones,
   pedidos) van en su propio controlador, no en `AuthController`, que solo se ocupa de registrar, iniciar sesión y comprobar tokens.
 
+### 3.8.5 `GET /api/productos` público y en su propio controlador [Técnica]
+- **Pública (sin token):** se puede ver la tienda sin cuenta [Paulo, decisión 4.4.5].
+- **`ProductoController` aparte:** cada tema (auth, cliente, productos) tiene su controlador y su archivo de rutas.
+- **Solo productos activos y ordenados por Mongo** (`sort`), no en Node: la base de datos lo hace más rápido.
+- **Sección en la ruta (`/seccion/:idSeccion`) y no como `?seccion=`:** es una "página" distinta de la tienda, y la URL
+  queda clara. Si no existe, 404.
+- **`GET /api/productos/secciones`:** Angular pide las secciones a Node; así solo están escritas en el modelo.
+- **`_buscarActivos()`:** la consulta (activos + orden) escrita una sola vez para todas las rutas.
+- **Rutas por género `/genero/:genero` y `/genero/:genero/seccion/:idSeccion` con un solo método:** filtra por ese género
+  usando la lista `GENEROS` del modelo. Cualquier otro género da 404.
+
 ### 3.9 Todas las rutas empiezan por `/api` [Técnica]
 - **Por qué:** distingue claramente las peticiones de datos de las páginas, y es lo que usa el proxy de Angular.
 
@@ -273,6 +306,65 @@ Cada decisión indica quién la tomó:
 - **Datos del formulario en un signal con un objeto (`Record<string, string>`)** y no con `FormsModule`/`ReactiveForms`:
   sigue el estilo de PcComponentes (`ChangeFormData(id, valor)`) y encaja con las cajas definidas en una lista.
 - **Contraseñas sin `trim`:** un espacio puede ser parte de la contraseña.
+
+### 4.4.7 La sesión: `SesionService`, `localStorage`, token en `ApiService` y `sesionGuard` [Técnica]
+- **`SesionService` aparte de `ApiService`:** uno guarda la sesión y el otro hace las peticiones. `SesionService` no hace
+  ninguna petición, así que se sigue cumpliendo que todas salen de `ApiService`.
+- **`localStorage` para que la sesión sobreviva a recargar:** el token caduca en 1 día igualmente.
+  - **Riesgo conocido:** si la web tuviera un fallo de seguridad que permitiera ejecutar JavaScript ajeno (XSS),
+    ese código podría leer el token. La alternativa más segura son *cookies* `HttpOnly` que JavaScript no puede leer,
+    pero complican bastante el backend (CORS con credenciales, protección CSRF). Para este proyecto se elige `localStorage`,
+    que es lo que se ve en clase, y se limita el daño con la caducidad de 1 día.
+- **Signals de solo lectura hacia fuera (`asReadonly`):** solo `SesionService` puede iniciar o cerrar sesión.
+- **Comprobar `exp` del token al arrancar:** para no enseñar "Hola, Paulo" con un token que ya no vale. Node sigue siendo quien decide.
+- **El token lo añade `ApiService` (`_cabecerasConToken`) y no un *interceptor*:** el profe pide que todas las peticiones
+  estén en un único servicio; así lo relacionado con las peticiones (URL base y token) está en ese mismo archivo.
+- **`sesionGuard` en las páginas privadas:** es comodidad (no enseñar páginas que van a fallar), no seguridad; la seguridad está en Node.
+- **Si Node responde 401 en una página privada, se cierra la sesión y se va al login.**
+- **Página "Mi cuenta" adelantada:** hacía falta una página privada para probar el guard y el token; en la fase 5 se completará.
+
+### 4.4.8 Catálogo en `/tienda` y pipe `euros` [Propuesta]
+- **Página `/tienda` aparte del inicio:** el inicio queda para la portada de la fase 8 (productos destacados);
+  se llega a la tienda con un clic desde el inicio o desde la cabecera.
+- **Pipe `euros` en `_shared_/pipes`:** el formato del precio en un solo sitio, para catálogo, ficha, carrito y pedidos.
+  Usa `Intl.NumberFormat` del navegador (no hace falta registrar idiomas en Angular).
+- **"Agotado" calculado en el controlador** a partir del stock de las tallas: no hace falta guardarlo aparte.
+- **Hueco con "GZ" mientras no hay fotos**, siempre cuadrado para que las tarjetas queden iguales.
+
+### 4.4.9 Portada dividida en HOMBRE y MUJER, como Bershka [Paulo]
+- **Qué:** al entrar, la pantalla se divide en dos mitades, HOMBRE y MUJER; al pulsar una se ve toda la ropa de ese género,
+  con el menú de secciones para filtrar. En el móvil, una mitad encima de la otra.
+- **La marca vende para hombre y para mujer, sin ropa unisex** [Paulo]: cada producto tiene un campo `genero: 'hombre' | 'mujer'`
+  y sale solo en su parte. (Al principio se decidió incluir unisex en las dos partes; Paulo cambió de idea el mismo día.)
+- **El título GARABATOZ en grafiti va grande encima de las dos mitades** [Paulo].
+- **Se quita de la portada el aviso verde de "servidor funcionando"** [Paulo]: es una prueba técnica que un cliente no debe ver.
+  La ruta `/api/estado` sigue existiendo para comprobar el servidor.
+- **Mientras no haya fotos**, cada mitad será un fondo negro con "HOMBRE" / "MUJER" en letra grafiti; cuando estén las fotos
+  de la marca, se ponen de fondo. No se usan fotos de Bershka ni de otras marcas.
+- **Cambia el plan de la fase 3:** el antiguo paso "menú de secciones" pasa a ser la tienda de cada género con su menú,
+  y se añaden tres pasos (género en el modelo, endpoints por género y la portada). La fase 3 pasa de 7 a 10 pasos.
+- **Alternativa valorada:** dividir la portada por otra cosa (por ejemplo "Ropa" y "Gorras"). Se elige hombre/mujer por ser lo
+  habitual en tiendas de ropa y lo que pidió Paulo.
+
+### 4.4.10 Cómo se hizo la portada dividida [Técnica]
+- **La portada no tiene controlador:** solo son el título y dos enlaces, sin estado ni peticiones.
+- **Una sola vista de catálogo para hombre y mujer**, con el género como `data` de la ruta: no se repite código.
+- **La tienda por género se hizo ya en el paso 3.8** (y no en el 3.9) para que las mitades no llevaran a una página vacía.
+- **Se quitan `InicioController`, `IEstado`, `comprobarEstado()`, `obtenerProductos()` y la ruta `/tienda`:** nadie los usaba ya.
+  En Node se dejan `/api/estado` y `/api/productos`, útiles para comprobar el servidor y la API a mano.
+- **Textos cortos en móvil ("Entrar", "Salir")** para que la cabecera quepa en una línea.
+- **Las fotos de fondo de cada mitad quedan preparadas** (comentario en `inicio.css`) para cuando haya fotos propias.
+
+### 4.4.11 Menú de secciones [Paulo] [Técnica]
+- **Panel desplegable a la izquierda, no fila de botones** [Paulo]. Se usa el `offcanvas` de Bootstrap: ya trae Esc, fondo y
+  accesibilidad probados; hacerlo a mano sería reinventar algo que ya funciona.
+- **Las secciones solo se escriben en Node** (`SECCIONES` en `Producto.js`) y Angular las pide. Escribirlas también en Angular
+  sería tener la misma lista en dos sitios, y al cambiar una se olvidaría la otra.
+- **Se piden una vez y se guardan (caché con `shareReplay(1)` en `ApiService`)**: es información que casi no cambia.
+  La caché va en `ApiService` porque es el único sitio que habla con Node.
+- **`switchMap` para cambiar de sección**: cancela la petición anterior si el usuario cambia rápido, y así una respuesta vieja
+  nunca pisa a la nueva.
+- **Se quita `GET /api/productos/seccion/:idSeccion`**: hacía lo mismo que la ruta de género + sección y nadie la usaba.
 
 ### 4.5 Signals para el estado de la vista [Técnica]
 - **Por qué:** es lo recomendado en Angular moderno. Cuando cambia el valor, la vista se repinta sola,

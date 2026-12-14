@@ -1,4 +1,4 @@
-<div class="container py-5 text-center">
+<section class="portada">
 
     <!-- titulo en grafiti: cada letra va en su propio <span> para poder girarla por separado.
          aria-label hace que un lector de pantalla lea "GARABATOZ" entero y no letra a letra -->
@@ -11,13 +11,14 @@
         }
     </h1>
 
-    <p class="text-secondary mt-4">portal en construccion...</p>
+    <!-- pantalla dividida: cada mitad es un enlace a su parte de la tienda.
+         (cuando haya fotos de la marca, se pondran de fondo en cada mitad: ver inicio.css) -->
+    <div class="mitades">
+        @for (mitad of mitades; track mitad.ruta) {
+            <a class="mitad" [class]="mitad.clase" [routerLink]="mitad.ruta">
+                <span class="texto-mitad">{{ mitad.texto }}</span>
+            </a>
+        }
+    </div>
 
-    @if (ctrl.cargando()) {
-        <div class="spinner-border text-light" role="status"></div>
-    } @else if (ctrl.conectado()) {
-        <div class="alert alert-success d-inline-block">{{ ctrl.mensaje() }}</div>
-    } @else {
-        <div class="alert alert-danger d-inline-block">{{ ctrl.mensaje() }}</div>
-    }
-</div>
+</section>

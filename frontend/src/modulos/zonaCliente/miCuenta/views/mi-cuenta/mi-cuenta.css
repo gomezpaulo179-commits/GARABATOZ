@@ -1,0 +1,12 @@
+/* estilo basico; el diseño grafiti llega en la fase 8 */
+.caja-datos {
+    background-color: #111;
+    border: 1px solid #333;
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+    max-width: 32rem;
+}
+
+.etiqueta {
+    color: #888;
+}

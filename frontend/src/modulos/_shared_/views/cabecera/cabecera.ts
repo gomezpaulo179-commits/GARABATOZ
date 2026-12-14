@@ -1,13 +1,16 @@
 //VISTA compartida: cabecera que sale ARRIBA en TODAS las paginas (se pone en app.html, encima del router-outlet).
-//De momento solo tiene enlaces, sin logica, asi que no necesita controlador.
-//En el paso 2.9 enseñara el nombre del cliente cuando haya iniciado sesion, y en la fase 8 sera el menu completo.
-import { Component } from '@angular/core';
-import { RouterLink } from '@angular/router';
+//   VISTA cabecera <----> CabeceraController <----> SesionService
+import { Component, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { CabeceraController } from '../../controllers/CabeceraController';
 
 @Component({
   selector: 'app-cabecera',
-  imports: [RouterLink],
+  imports: [RouterLink, RouterLinkActive],
+  providers: [CabeceraController],
   templateUrl: './cabecera.html',
   styleUrl: './cabecera.css',
 })
-export class Cabecera {}
+export class Cabecera {
+  protected ctrl = inject(CabeceraController);
+}
